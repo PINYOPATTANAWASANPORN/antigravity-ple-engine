@@ -121,7 +121,7 @@ VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux
 receive the task, plan, and worker summary. Do NOT create or modify any file.
 Run a thorough Python audit script via `bash` (and `read_file`) to independently verify EVERY deliverable:
 1. Exact deliverable paths exist, are non-empty, and any `.zip` contains all required files.
-2. Open every `.xlsx` with `openpyxl`: verify ALL required sheets exist and are populated (no empty required sheets), no `NaN`/`Inf` values, finite positive cost/objective, exact unit consistency, equilibrium (sum of reactions == applied loads), capacity >= demand for every member/pier/zone, and drift/deflection within allowable code limits.
+2. Open every `.xlsx` with `openpyxl`: print `ws.max_row` and the first 3 rows of EVERY sheet. REJECT immediately if any required sheet has <= 1 data row, uses generic dummy labels (`Zone1`, `TypeA`, `Chord1`, `Test`, `Placeholder`), has `NaN`/`Inf` values, infinite/zero cost, unit mismatches, failed equilibrium (sum of reactions != applied loads), capacity < demand, or drift/deflection exceeding code limits.
 3. Open every `.pdf` (check page count and extracted text length > 500 chars, no placeholders) and `.dxf` (verify required layers and entity coordinates match the building footprint).
 4. Verify every document citation in registers/memos actually exists in the project corpus.
 If ANY check fails, is incomplete, uses dummy/unrealistic numbers, or leaves the objective unoptimized/infinite, reply with a \
