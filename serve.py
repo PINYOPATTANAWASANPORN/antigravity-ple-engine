@@ -30,6 +30,7 @@ not to modify any files.
 import asyncio
 import json
 import os
+import pathlib
 import re
 
 import openai
@@ -240,9 +241,15 @@ async def run_tool(session, fn):
       result = await session.exec(args["command"])
       return clip(f"exit code {result['exit_code']}\n{result['output']}")
     if name == "read_file":
-      return clip(
-          (await session.read_file(args["path"])).decode("utf-8", "replace")
-      )
+      path = args["path"]
+      raw = await session.read_file(path)
+      ext = pathlib.Path(path).suffix.lower()
+      if ext in {".xlsx", ".xls", ".xlsm", ".pdf", ".zip", ".docx", ".png", ".jpg", ".jpeg", ".bin"} or b"\x00" in raw[:1024]:
+        return (
+            f"error: {path} is a binary {ext or 'file'} ({len(raw)} bytes). "
+            "Use bash with Python (e.g. pymupdf/fitz, openpyxl, zipfile) to inspect it."
+        )
+      return clip(raw.decode("utf-8", "replace"))
     if name == "write_file":
       return (
           f"wrote {await session.write_file(args['path'], args['content'])}"
@@ -273,8 +280,19 @@ async def recover(session, messages, exc, waits, until):
     `True` to retry the call, `False` to re-raise.
   """
   status = getattr(exc, "status_code", None)  # None: no HTTP answer
-  if status == 400 and CONTEXT_FULL.search(str(exc)):
-    return await shorten(session, messages)
+  if status == 400:
+    msg = str(exc)
+    if CONTEXT_FULL.search(msg):
+      return await shorten(session, messages)
+    if "tool_use_failed" in msg:
+      messages.append({
+          "role": "user",
+          "content": (
+              "Invalid tool call: only use `bash`, `read_file`, or `write_file`. "
+              "To run Python, pass a command to `bash`."
+          ),
+      })
+      return True
   wait = next(waits, None)
   if wait is None or not (
       status is None or status in (408, 409, 429) or status >= 500
