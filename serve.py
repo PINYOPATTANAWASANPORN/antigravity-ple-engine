@@ -100,7 +100,10 @@ MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
    - Layers/entities of any `.dxf`/`.ifc` files.
 3. Output a Corpus-Grounded Engineering Execution Plan containing:
    - DELIVERABLES: Exact output paths, filenames, formats, and exact required sheet names / column headers / CAD layers.
-   - CORPUS FACTS & UNIT LEDGER: Exact numerical inputs, catalog items, and governing clauses with exact source document names (never cite a document not in the corpus). Lock SI vs Imperial units.
+   - CORPUS FACTS & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note and extract ALL individual \
+quantitative rules, code limits, derating/correction factors, ambient/site conditions, material/catalog options, and \
+cross-document discrepancies (often 25-60+ distinct rules; NEVER stop at 5-10 summary bullets). Cite ONLY documents in \
+the corpus. Lock SI vs Imperial units.
    - HARD CONSTRAINTS (G=1 Gate): Every code, equilibrium, capacity >= demand, drift/deflection, clearance, and submittal constraint. Breaking even one caps the score at 0.40.
    - OPTIMIZATION OBJECTIVE (O' Score): What must be minimized/maximized (e.g. installed cost, weight, length) and how to solve it deterministically in Python."""
 
@@ -112,7 +115,8 @@ dimension, load, capacity, and citation MUST be computed deterministically in Py
 2. EXACT SCHEMA & TEMPLATE FIDELITY: Match exact sheet names, column headers, units (e.g., ft, in, kips, plf, psf), and \
 CAD layer names required by the specs/templates. Only cite documents that exist in the project corpus.
 3. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
-   - Enforce ALL hard constraints (equilibrium, capacity >= demand, drift <= limit, spacing/geometry rules) so G=1;
+   - Populate any `constraint_register.xlsx` with ALL 25-60+ distinct corpus rules (exact document, clause, parameter, value, unit, scope) — never a 5-10 row summary;
+   - Enforce ALL hard constraints (equilibrium, capacity >= demand, derating, voltage drop/drift <= limit, spacing/geometry rules) so G=1;
    - Minimize/maximize the objective (e.g., installed cost, weight) so O' is near-optimal (never use an unoptimized or infinite-cost design);
    - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file outputs.
 When done, reply without calling a tool: summarize each deliverable path, computed metrics, and verification results."""
@@ -123,7 +127,7 @@ Run a thorough Python audit script via `bash` (and `read_file`) to independently
 1. Exact deliverable paths exist, are non-empty, and any `.zip` contains all required files.
 2. Open every `.xlsx` with `openpyxl`: print `ws.max_row` and the first 3 rows of EVERY sheet. REJECT immediately if any required sheet has <= 1 data row, uses generic dummy labels (`Zone1`, `TypeA`, `Chord1`, `Test`, `Placeholder`), has `NaN`/`Inf` values, infinite/zero cost, unit mismatches, failed equilibrium (sum of reactions != applied loads), capacity < demand, or drift/deflection exceeding code limits.
 3. Open every `.pdf` (check page count and extracted text length > 500 chars, no placeholders) and `.dxf` (verify required layers and entity coordinates match the building footprint).
-4. Verify every document citation in registers/memos actually exists in the project corpus.
+4. Verify every document citation in registers/memos actually exists in the project corpus, AND check that `constraint_register.xlsx` (if required) captures ALL distinct rules across EVERY spec/RFI/addendum in the corpus (reject if < 20 rows when multi-page specs exist).
 If ANY check fails, is incomplete, uses dummy/unrealistic numbers, or leaves the objective unoptimized/infinite, reply with a \
 numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
