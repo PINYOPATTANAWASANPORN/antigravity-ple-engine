@@ -607,10 +607,8 @@ if fails:
 async def auto_audit(session):
   """Runs a deterministic Python inspection of deliverables in the container."""
   try:
-    res = await session.bash(
-        f"python3 -c {json.dumps(AUTO_AUDIT_PY)}", timeout_sec=30
-    )
-    out = (res.stdout or "") + (res.stderr or "")
+    res = await session.exec(f"python3 -c {json.dumps(AUTO_AUDIT_PY)}")
+    out = str(res.get("output") or "")
     return out[:8000], "[AUTO-AUDIT FAIL]" in out
   except Exception as exc:  # pylint: disable=broad-exception-caught
     return f"auto_audit skipped: {exc}", False
