@@ -458,8 +458,11 @@ async def agent(session, messages, tools, until, final=False):
     if final and text:
       session.final_message = text
     # sent back as returned: Gemini refuses a tool call without its thought
-    # signature
+    # signature, while strict OpenAI/Groq endpoints reject empty `images`/`audio`
     turn = message.model_dump(exclude_none=True)
+    for k in ("images", "audio", "annotations"):
+      if k in turn and not turn[k]:
+        turn.pop(k, None)
     if wrap_up or not message.tool_calls:
       turn.pop("tool_calls", None)  # calls made at the wrap-up are not run
       if message.content:
