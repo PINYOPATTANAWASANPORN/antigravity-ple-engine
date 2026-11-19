@@ -114,13 +114,16 @@ MANDATORY ENGINEERING RULES:
 1. ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
 Addendum / RFI parameter when documents conflict (never use a superseded Rev value), and document the conflict resolution \
 with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge.
-2. PURE NUMERIC CONSTRAINT REGISTER (CRITICAL FOR SCORING): In `constraint_register.xlsx`, include 25-60+ distinct rules \
-across all corpus documents. The `value` column MUST hold a concrete NUMBER (e.g. `3`, `5`, `26`, `40`, `75`, `90`, `100`, \
-`125`, `0.75`, `24`) and `unit` its unit (`percent`, `C`, `C-m/W`, `in`, `ft`, `A`, `kips`, `plf`). NEVER write `'Table ...'`, \
-`'N/A'`, or prose in `value` (text values are scored as neutral and receive 0 points!).
-3. 1-TO-1 CROSS-SHEET & DXF PARITY: Every item/circuit/zone/pier in the master schedule MUST appear 1-to-1 (none omitted!) \
-across the schedule, calculation workbook (`cost_ledger`, etc.), and CAD `.dxf` drawing. Every `.dxf` MUST include a Title \
-Block containing the exact sheet number (e.g. `E-621`), project name, and project number, plus all schedule rows as TEXT/MTEXT.
+2. HIGH-PRECISION CONSTRAINT REGISTER (PRECISION >= 0.60 CLIFF): In `constraint_register.xlsx`, every row MUST cite an \
+actual document from the project corpus (e.g. exact spec, UFC, NFPA/NEC, EDS, geo/mech memo, RFI, addendum — NEVER write \
+generic fake names like `'Project Spec'` or `'Derived Requirement N'`, which count as bad_rows and zero out your score if \
+precision drops below 0.60!). Put the concrete numeric value in `value` and its unit in `unit` wherever a quantitative \
+limit/parameter exists. Never pad the register with synthetic loop rows!
+3. 1-TO-1 CROSS-SHEET & DXF PARITY (NO SYNTHETIC LOOPS): Every item/circuit/zone/pier in the master schedule MUST keep its \
+exact real description, endpoints (`from`/`to`), and parameters from the input drawings/schedules (NEVER overwrite real \
+descriptions with `'Circuit Description 1'`, `'Device 1'`, or `100 + i`!). Compute `vd_pct` and `drop_v` to 2-3 decimal \
+places from actual circuit current, length, and impedance. Every `.dxf` MUST include a Title Block containing the exact \
+sheet number (e.g. `E-621`), project name, and project number, plus all schedule rows as TEXT/MTEXT.
 4. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
    - Enforce ALL hard constraints (equilibrium, capacity >= demand, derating, voltage drop/drift <= limit, spacing/geometry rules) so G=1;
    - Minimize/maximize the objective (e.g., installed cost, weight) so O' is near-optimal (never use an unoptimized or infinite-cost design);
@@ -132,7 +135,7 @@ receive the task, plan, worker summary, and the Deterministic Container Audit. D
 Run a thorough Python audit script via `bash` (and `read_file`) to independently verify EVERY deliverable:
 1. If the Deterministic Container Audit shows ANY `[AUTO-AUDIT FAIL]`, you MUST reject and list every failure.
 2. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
-3. Verify `constraint_register.xlsx` has >= 25 rows with pure NUMERIC `value` cells (reject if `value` contains `'Table'`, `'N/A'`, or text) and cites ONLY corpus documents using the latest Revision/Addendum values.
+3. Verify `constraint_register.xlsx` cites ONLY real corpus documents (ZERO fake `'Project Spec'` or `'Derived Requirement N'` padding rows — precision < 0.60 zeroes the score!) and uses concrete numeric `value` and `unit` cells for all quantitative rules from the latest Revision/Addendum.
 4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
 If ANY check fails, reply with a numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
@@ -500,6 +503,7 @@ from collections import Counter
 SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', '.git', '.venv', '__pycache__'}
 VAR_COLS = ('length', 'vd_pct', 'drop', 'shear', 'drift', 'deflection', 'reaction', 'cost', 'amount', 'material', 'labor')
 NUM_RE = re.compile(r'^[-+]?\d+(\.\d+)?%?$')
+SYNTH_RE = re.compile(r'(circuit description|derived requirement|device|requirement|rule)\s+\d+|project spec', re.I)
 
 def check_table(rows, label, lines, fails):
     data_rows = max(0, len(rows) - 1)
@@ -507,9 +511,13 @@ def check_table(rows, label, lines, fails):
     lines.append(f"  Table [{label}]: {data_rows} data rows | head={head}")
     low = label.lower()
     headers = [str(h).strip().lower() for h in rows[0]] if rows else []
+    all_flat = ' '.join(str(x) for r in rows[1:] for x in r)
+    sm = SYNTH_RE.search(all_flat)
+    if sm:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} contains synthetic loop/fake text '{sm.group(0)}'. NEVER pad tables with synthetic 'for i in range' loops or fake 'Project Spec' names (causes bad_rows and zeroes precision)! Use only real extracted descriptions, endpoints, and corpus documents.")
     if 'register' in low:
-        if data_rows < 25:
-            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 25 required; must extract 25-60+ distinct rules across all corpus PDFs/RFIs/specs/addenda).")
+        if data_rows < 12:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 12 required; extract all genuine quantitative rules from the project specs, UFC/NEC/codes, geo/mech memos, RFIs, and addenda — do NOT pad with fake rows).")
         val_idx = next((i for i, h in enumerate(headers) if 'val' in h or 'limit' in h or 'num' in h), 4 if len(headers) > 4 else -1)
         if val_idx >= 0 and data_rows > 0:
             num_rows = 0
@@ -520,8 +528,8 @@ def check_table(rows, label, lines, fails):
                     num_rows += 1
                 elif v:
                     bad_vals.append(v)
-            if num_rows < 20:
-                fails.append(f"[AUTO-AUDIT FAIL] {label} has only {num_rows}/{data_rows} pure numeric 'value' rows (< 20 required; sample non-numeric values={bad_vals[:5]}). Every row's 'value' MUST be a concrete number (e.g. '40', '26', '90', '3', '100', '0.75') and 'unit' its unit — NEVER put 'Table ...', 'N/A', or text in 'value'!")
+            if num_rows < 10 or (data_rows > 0 and num_rows / data_rows < 0.65):
+                fails.append(f"[AUTO-AUDIT FAIL] {label} has {num_rows}/{data_rows} pure numeric 'value' rows (non-numeric values={bad_vals[:5]}). Put the concrete number in 'value' (e.g. '40', '26', '90', '3', '5', '100', '125', '75') and unit in 'unit' — avoid 'Table ...' or 'N/A', and NEVER invent fake padding rows!")
     elif data_rows <= 1:
         fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (empty or 1-row stub table).")
     elif data_rows <= 3 and any(k in low for k in ('cost', 'ledger', 'schedule', 'zone', 'chord', 'diaphragm', 'pier', 'drift')):
@@ -537,7 +545,13 @@ def check_table(rows, label, lines, fails):
                 if len(col_vals) >= 5:
                     top_val, top_cnt = Counter(col_vals).most_common(1)[0]
                     if top_cnt / len(col_vals) >= 0.70:
-                        fails.append(f"[AUTO-AUDIT FAIL] {label} column '{h}' has constant/hardcoded value '{top_val}' in {top_cnt}/{len(col_vals)} rows (must compute actual per-item values from drawings/model).")
+                        fails.append(f"[AUTO-AUDIT FAIL] {label} column '{h}' has constant/hardcoded value '{top_val}' in {top_cnt}/{len(col_vals)} rows (compute actual per-item values to 2-3 decimals from drawings/loads; do NOT use a 100+i dummy loop).")
+                    try:
+                        nums = [float(x) for x in col_vals[:6]]
+                        if all(abs((nums[k+1] - nums[k]) - 1.0) < 1e-6 for k in range(len(nums)-1)):
+                            fails.append(f"[AUTO-AUDIT FAIL] {label} column '{h}' contains a synthetic arithmetic sequence {nums[:5]} (100+i loop). Compute real values from the project drawings and load schedules!")
+                    except Exception:
+                        pass
 
 def inspect_dxf_bytes(data, label, lines, fails):
     txt = data.decode('utf-8', 'ignore')
@@ -740,8 +754,13 @@ async def solve(session):
         "role": "user",
         "content": (
             "A reviewer checked your files and found these"
-            f" gaps:\n{gaps_text}\n\nFix them, then reply with your updated"
-            " comprehensive engineering summary."
+            f" gaps:\n{gaps_text}\n\nCRITICAL: Fix only the specific defective"
+            " fields/formulas in your existing solver script while keeping ALL"
+            " real extracted circuit/member descriptions, endpoints, and real"
+            " corpus document citations intact. NEVER overwrite real data with"
+            " synthetic `for i in range` loops ('Circuit Description 1',"
+            " 'Derived Requirement 1', 'Project Spec', or 100+i)! Reply with"
+            " your updated comprehensive engineering summary."
         ),
     })
     summary = (
