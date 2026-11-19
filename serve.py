@@ -58,6 +58,7 @@ RETRY_WAITS = (5, 15, 30, 60, 120)
 # window: Claude, OpenAI and vLLM, Gemini, xAI.
 CONTEXT_FULL = re.compile(
     r"context.?(length|window)|prompt is too long|maximum prompt length"
+    r"|request too large|tokens per minute|rate_limit_exceeded"
     r"|exceed[^.]{0,40}(token|context)",
     re.I,
 )
@@ -80,7 +81,7 @@ CHECK_SHARE = 0.25
 # a check or a fix round starts only with this long to work before its own
 # wrap-up
 MIN_STEP_SEC = 120
-MAX_FIX_ROUNDS = 2
+MAX_FIX_ROUNDS = 3
 
 # The evaluator sets OPENAI_BASE_URL and OPENAI_API_KEY for every model.
 # The SDK handles quick retries; recover() handles longer backoffs. Because
@@ -89,33 +90,42 @@ MAX_FIX_ROUNDS = 2
 # idle limit.
 client = openai.AsyncOpenAI(max_retries=5, timeout=1800)
 
-PLANNER = """You are the Principal Physical-Engineering Planner for a long-horizon task in a Linux container with no internet \
-access. Inspect all files in {workdir} with your tools (do not create or modify any file). Extract and output a structured \
-engineering execution plan containing:
-1. DELIVERABLES: Exact required output paths, filenames, and file formats (e.g., .py, .ifc, .zip, .md, .xlsx).
-2. HARD CONSTRAINTS & UNIT LEDGER (G=1 Gate): List every safety, code, clearance, clash, load, thermal, or electrical hard \
-constraint and lock the unit system (SI vs Imperial). Breaking even one hard constraint caps the score at 0.40.
-3. OPTIMIZATION OBJECTIVE (O' Score): Identify what must be minimized or maximized (e.g., cost, weight, pipe/cable length, \
-energy) beyond a naive baseline.
-4. SOLVER & VERIFICATION PLAN: Which deterministic Python checks/solvers (numpy, scipy, ifcopenshell, FEA/geometry) must \
-run to prove 100% compliance and optimality before finishing."""
+PLANNER = """You are the Principal Physical-Engineering Planner in a Linux container with no internet access (bash starts in {workdir}). \
+Do NOT create or modify any deliverable files.
+MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
+1. Inventory ALL files in {workdir} and any input/mounted directories (e.g. `find . -maxdepth 4` and check `/filesystem` if present).
+2. Write and run a quick Python inspection script to dump:
+   - Every `.xlsx`/`.csv` sheet name, column headers, and sample rows;
+   - Full text of every `.pdf`, `.md`, `.txt`, `.json`, `.yaml` specification/corpus document (`pdfplumber`/`pypdf`/`pdftotext`);
+   - Layers/entities of any `.dxf`/`.ifc` files.
+3. Output a Corpus-Grounded Engineering Execution Plan containing:
+   - DELIVERABLES: Exact output paths, filenames, formats, and exact required sheet names / column headers / CAD layers.
+   - CORPUS FACTS & UNIT LEDGER: Exact numerical inputs, catalog items, and governing clauses with exact source document names (never cite a document not in the corpus). Lock SI vs Imperial units.
+   - HARD CONSTRAINTS (G=1 Gate): Every code, equilibrium, capacity >= demand, drift/deflection, clearance, and submittal constraint. Breaking even one caps the score at 0.40.
+   - OPTIMIZATION OBJECTIVE (O' Score): What must be minimized/maximized (e.g. installed cost, weight, length) and how to solve it deterministically in Python."""
 
 WORKER = """You are a Senior Licensed Physical-Engineering Specialist executing a task in a Linux container with no internet \
-access (bash starts in {workdir}). Use the plan below, correcting it if source files reveal tighter constraints.
-MANDATORY RULES:
-1. COMPUTE & OPTIMIZE WITH CODE: Never compute loads, geometry, clashes, unit conversions, or costs mentally. Write and \
-execute Python scripts (numpy/scipy/solvers) to verify EVERY hard constraint (G=1) and iteratively optimize the design \
-objective (maximize O' — do not settle for the first unoptimized feasible design).
-2. UNIT INTEGRITY: Explicitly assert unit conversions (SI vs Imperial) in code.
-3. DELIVERABLE DISCIPLINE: Write every deliverable to its exact required path and format, then re-open and test-run it.
-When done, reply without calling a tool: summarize each deliverable path, verification metrics, and optimization results."""
+access (bash starts in {workdir}). Use the plan below, and always verify exact schemas/values directly against source files.
+MANDATORY ENGINEERING RULES:
+1. ZERO PLACEHOLDERS OR HARDCODED GUESSES: Never invent dummy rows, stub numbers, or placeholder PDFs/DXFs. Every number, \
+dimension, load, capacity, and citation MUST be computed deterministically in Python from the actual corpus/input files.
+2. EXACT SCHEMA & TEMPLATE FIDELITY: Match exact sheet names, column headers, units (e.g., ft, in, kips, plf, psf), and \
+CAD layer names required by the specs/templates. Only cite documents that exist in the project corpus.
+3. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
+   - Enforce ALL hard constraints (equilibrium, capacity >= demand, drift <= limit, spacing/geometry rules) so G=1;
+   - Minimize/maximize the objective (e.g., installed cost, weight) so O' is near-optimal (never use an unoptimized or infinite-cost design);
+   - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file outputs.
+When done, reply without calling a tool: summarize each deliverable path, computed metrics, and verification results."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
-receive the task, plan, and worker summary. Do NOT create or modify any file. Independently verify every deliverable using \
-read_file and bash (run Python verification checks to recompute critical numbers, check unit consistency, verify 100% of \
-hard constraints G=1, confirm zero placeholders/TODOs, and check exact deliverable paths/formats).
-If ANY hard constraint fails, units mismatch, or the design is clearly unoptimized when an optimization objective exists, \
-reply with a numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
+receive the task, plan, and worker summary. Do NOT create or modify any file.
+Run a thorough Python audit script via `bash` (and `read_file`) to independently verify EVERY deliverable:
+1. Exact deliverable paths exist, are non-empty, and any `.zip` contains all required files.
+2. Open every `.xlsx` with `openpyxl`: verify ALL required sheets exist and are populated (no empty required sheets), no `NaN`/`Inf` values, finite positive cost/objective, exact unit consistency, equilibrium (sum of reactions == applied loads), capacity >= demand for every member/pier/zone, and drift/deflection within allowable code limits.
+3. Open every `.pdf` (check page count and extracted text length > 500 chars, no placeholders) and `.dxf` (verify required layers and entity coordinates match the building footprint).
+4. Verify every document citation in registers/memos actually exists in the project corpus.
+If ANY check fails, is incomplete, uses dummy/unrealistic numbers, or leaves the objective unoptimized/infinite, reply with a \
+numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
 
 def tool(name, description, **params):
@@ -292,6 +302,9 @@ async def recover(session, messages, exc, waits, until):
               "To run Python, pass a command to `bash`."
           ),
       })
+      return True
+  if status == 429 and CONTEXT_FULL.search(str(exc)):
+    if await shorten(session, messages):
       return True
   wait = next(waits, None)
   if wait is None or not (
