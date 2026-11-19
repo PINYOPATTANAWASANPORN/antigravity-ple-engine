@@ -100,36 +100,41 @@ MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
    - Layers/entities of any `.dxf`/`.ifc` files.
 3. Output a Corpus-Grounded Engineering Execution Plan containing:
    - DELIVERABLES: Exact output paths, filenames, formats, and exact required sheet names / column headers / CAD layers.
-   - CORPUS FACTS & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note and extract ALL individual \
-quantitative rules, code limits, derating/correction factors, ambient/site conditions, material/catalog options, and \
-cross-document discrepancies (often 25-60+ distinct rules; NEVER stop at 5-10 summary bullets). Cite ONLY documents in \
-the corpus. Lock SI vs Imperial units.
-   - HARD CONSTRAINTS (G=1 Gate): Every code, equilibrium, capacity >= demand, drift/deflection, clearance, and submittal constraint. Breaking even one caps the score at 0.40.
+   - CORPUS FACTS, REVISION PRECEDENCE & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note. Check \
+revision numbers/dates: latest Revisions, Addenda, RFIs, and field memos ALWAYS supersede older base documents (e.g. Rev 3 \
+supersedes Rev 2 — explicitly list both superseded and governing values!). Extract 25-60+ distinct quantitative rules with \
+their EXACT numeric value and unit. Cite ONLY documents in the corpus. Lock SI vs Imperial units.
+   - HARD CONSTRAINTS (G=1 Gate) & DOUBLE-LOCK SCORING: A constraint family only scores if it is BOTH satisfied in the \
+calculations AND matched by a numeric row in `constraint_register.xlsx`. Breaking even one hard constraint sets G=0.
    - OPTIMIZATION OBJECTIVE (O' Score): What must be minimized/maximized (e.g. installed cost, weight, length) and how to solve it deterministically in Python."""
 
 WORKER = """You are a Senior Licensed Physical-Engineering Specialist executing a task in a Linux container with no internet \
 access (bash starts in {workdir}). Use the plan below, and always verify exact schemas/values directly against source files.
 MANDATORY ENGINEERING RULES:
-1. ZERO PLACEHOLDERS OR HARDCODED GUESSES: Never invent dummy rows, stub numbers, or placeholder PDFs/DXFs. Every number, \
-dimension, load, capacity, and citation MUST be computed deterministically in Python from the actual corpus/input files.
-2. EXACT SCHEMA & TEMPLATE FIDELITY: Match exact sheet names, column headers, units (e.g., ft, in, kips, plf, psf), and \
-CAD layer names required by the specs/templates. Only cite documents that exist in the project corpus.
-3. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
-   - Populate any `constraint_register.xlsx` with ALL 25-60+ distinct corpus rules (exact document, clause, parameter, value, unit, scope) — never a 5-10 row summary;
+1. ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
+Addendum / RFI parameter when documents conflict (never use a superseded Rev value), and document the conflict resolution \
+with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge.
+2. PURE NUMERIC CONSTRAINT REGISTER (CRITICAL FOR SCORING): In `constraint_register.xlsx`, include 25-60+ distinct rules \
+across all corpus documents. The `value` column MUST hold a concrete NUMBER (e.g. `3`, `5`, `26`, `40`, `75`, `90`, `100`, \
+`125`, `0.75`, `24`) and `unit` its unit (`percent`, `C`, `C-m/W`, `in`, `ft`, `A`, `kips`, `plf`). NEVER write `'Table ...'`, \
+`'N/A'`, or prose in `value` (text values are scored as neutral and receive 0 points!).
+3. 1-TO-1 CROSS-SHEET & DXF PARITY: Every item/circuit/zone/pier in the master schedule MUST appear 1-to-1 (none omitted!) \
+across the schedule, calculation workbook (`cost_ledger`, etc.), and CAD `.dxf` drawing. Every `.dxf` MUST include a Title \
+Block containing the exact sheet number (e.g. `E-621`), project name, and project number, plus all schedule rows as TEXT/MTEXT.
+4. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
    - Enforce ALL hard constraints (equilibrium, capacity >= demand, derating, voltage drop/drift <= limit, spacing/geometry rules) so G=1;
    - Minimize/maximize the objective (e.g., installed cost, weight) so O' is near-optimal (never use an unoptimized or infinite-cost design);
    - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file outputs.
 When done, reply without calling a tool: summarize each deliverable path, computed metrics, and verification results."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
-receive the task, plan, and worker summary. Do NOT create or modify any file.
+receive the task, plan, worker summary, and the Deterministic Container Audit. Do NOT create or modify any file.
 Run a thorough Python audit script via `bash` (and `read_file`) to independently verify EVERY deliverable:
-1. Exact deliverable paths exist, are non-empty, and any `.zip` contains all required files.
-2. Open every `.xlsx` with `openpyxl`: print `ws.max_row` and the first 3 rows of EVERY sheet. REJECT immediately if any required sheet has <= 1 data row, uses generic dummy labels (`Zone1`, `TypeA`, `Chord1`, `Test`, `Placeholder`), has `NaN`/`Inf` values, infinite/zero cost, unit mismatches, failed equilibrium (sum of reactions != applied loads), capacity < demand, or drift/deflection exceeding code limits.
-3. Open every `.pdf` (check page count and extracted text length > 500 chars, no placeholders) and `.dxf` (verify required layers and entity coordinates match the building footprint).
-4. Verify every document citation in registers/memos actually exists in the project corpus, AND check that `constraint_register.xlsx` (if required) captures ALL distinct rules across EVERY spec/RFI/addendum in the corpus (reject if < 20 rows when multi-page specs exist).
-If ANY check fails, is incomplete, uses dummy/unrealistic numbers, or leaves the objective unoptimized/infinite, reply with a \
-numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
+1. If the Deterministic Container Audit shows ANY `[AUTO-AUDIT FAIL]`, you MUST reject and list every failure.
+2. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
+3. Verify `constraint_register.xlsx` has >= 25 rows with pure NUMERIC `value` cells (reject if `value` contains `'Table'`, `'N/A'`, or text) and cites ONLY corpus documents using the latest Revision/Addendum values.
+4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
+If ANY check fails, reply with a numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
 
 def tool(name, description, **params):
@@ -489,20 +494,34 @@ async def agent(session, messages, tools, until, final=False):
 
 
 AUTO_AUDIT_PY = r"""
-import csv, glob, io, os, zipfile, xml.etree.ElementTree as ET
+import csv, glob, io, os, re, zipfile, xml.etree.ElementTree as ET
 from collections import Counter
 
 SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', '.git', '.venv', '__pycache__'}
-VAR_COLS = ('length', 'vd_pct', 'drop', 'shear', 'drift', 'deflection', 'reaction', 'cost', 'amount')
+VAR_COLS = ('length', 'vd_pct', 'drop', 'shear', 'drift', 'deflection', 'reaction', 'cost', 'amount', 'material', 'labor')
+NUM_RE = re.compile(r'^[-+]?\d+(\.\d+)?%?$')
 
 def check_table(rows, label, lines, fails):
     data_rows = max(0, len(rows) - 1)
     head = rows[:3]
     lines.append(f"  Table [{label}]: {data_rows} data rows | head={head}")
     low = label.lower()
+    headers = [str(h).strip().lower() for h in rows[0]] if rows else []
     if 'register' in low:
         if data_rows < 25:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 25 required; must extract 25-60+ distinct rules across all corpus PDFs/RFIs/specs/addenda).")
+        val_idx = next((i for i, h in enumerate(headers) if 'val' in h or 'limit' in h or 'num' in h), 4 if len(headers) > 4 else -1)
+        if val_idx >= 0 and data_rows > 0:
+            num_rows = 0
+            bad_vals = []
+            for r in rows[1:]:
+                v = str(r[val_idx]).strip() if val_idx < len(r) else ''
+                if NUM_RE.match(v):
+                    num_rows += 1
+                elif v:
+                    bad_vals.append(v)
+            if num_rows < 20:
+                fails.append(f"[AUTO-AUDIT FAIL] {label} has only {num_rows}/{data_rows} pure numeric 'value' rows (< 20 required; sample non-numeric values={bad_vals[:5]}). Every row's 'value' MUST be a concrete number (e.g. '40', '26', '90', '3', '100', '0.75') and 'unit' its unit — NEVER put 'Table ...', 'N/A', or text in 'value'!")
     elif data_rows <= 1:
         fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (empty or 1-row stub table).")
     elif data_rows <= 3 and any(k in low for k in ('cost', 'ledger', 'schedule', 'zone', 'chord', 'diaphragm', 'pier', 'drift')):
@@ -511,8 +530,7 @@ def check_table(rows, label, lines, fails):
     for dummy in ('zone1', 'typea', 'chord1', 'placeholder', 'todo', 'dummy'):
         if dummy in flat:
             fails.append(f"[AUTO-AUDIT FAIL] {label} contains dummy placeholder '{dummy}'.")
-    if data_rows >= 5 and rows[0]:
-        headers = [str(h).strip().lower() for h in rows[0]]
+    if data_rows >= 5 and headers:
         for c_idx, h in enumerate(headers):
             if any(vc in h for vc in VAR_COLS):
                 col_vals = [str(r[c_idx]).strip() for r in rows[1:] if c_idx < len(r) and str(r[c_idx]).strip() not in ('', '0', '0.0')]
@@ -520,6 +538,22 @@ def check_table(rows, label, lines, fails):
                     top_val, top_cnt = Counter(col_vals).most_common(1)[0]
                     if top_cnt / len(col_vals) >= 0.70:
                         fails.append(f"[AUTO-AUDIT FAIL] {label} column '{h}' has constant/hardcoded value '{top_val}' in {top_cnt}/{len(col_vals)} rows (must compute actual per-item values from drawings/model).")
+
+def inspect_dxf_bytes(data, label, lines, fails):
+    txt = data.decode('utf-8', 'ignore')
+    text_cnt = txt.count('\nTEXT\n') + txt.count('\nMTEXT\n') + txt.count('\r\nTEXT\r\n') + txt.count('\r\nMTEXT\r\n')
+    lines.append(f"  DXF [{label}]: {len(data)} bytes, {text_cnt} TEXT/MTEXT entities")
+    if text_cnt < 10:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has only {text_cnt} TEXT/MTEXT entities (must include Title Block + full schedule/annotations).")
+    m = re.search(r'([A-Z]-\d{3})', label)
+    if m and m.group(1) not in txt:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} Title Block does not contain sheet number '{m.group(1)}'.")
+
+def inspect_md_bytes(data, label, lines, fails):
+    txt = data.decode('utf-8', 'ignore')
+    lines.append(f"  MD [{label}]: {len(txt)} chars, tables={txt.count('|') // 3}")
+    if len(txt.strip()) < 1200 or '|' not in txt:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars or lacks Markdown tables (must include comprehensive design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs for the judge).")
 
 def inspect_xlsx_bytes(data, label, lines, fails):
     try:
@@ -589,6 +623,10 @@ for rt in roots:
                             inspect_xlsx_bytes(zdata, f"{fn}/{zn}", lines, fails)
                         elif zn.lower().endswith('.csv'):
                             inspect_csv_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                        elif zn.lower().endswith('.dxf'):
+                            inspect_dxf_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                        elif zn.lower().endswith('.md'):
+                            inspect_md_bytes(zdata, f"{fn}/{zn}", lines, fails)
                 except Exception as e:
                     fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
             elif 'output' in p.lower() or dirpath == '.':
@@ -596,6 +634,10 @@ for rt in roots:
                     inspect_xlsx_bytes(open(p, 'rb').read(), fn, lines, fails)
                 elif low.endswith('.csv'):
                     inspect_csv_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.dxf'):
+                    inspect_dxf_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.md'):
+                    inspect_md_bytes(open(p, 'rb').read(), fn, lines, fails)
 
 print('\n'.join(lines[:60]))
 if fails:
