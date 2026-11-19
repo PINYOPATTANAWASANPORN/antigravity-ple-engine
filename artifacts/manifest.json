@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+  "created": "2026-11-19T11:59:39Z",
+  "harness": {
+    "name": "antigravity-ple-engine",
+    "model_api": "google-cloud/gemini-4-argon",
+    "tree": "1645cbd2c57279330bb0981018d856d8fadaf34559e1dc8b52f0f9071cff62bf",
+    "files": {
+      ".gitignore": "100644 fda3ba9bfb473fac576abce66431240652b74131",
+      "README.md": "100644 9dc6428ddd9d2822d70477e4ff7c8bf466e150f8",
+      "requirements.txt": "100644 13ba6dbe5a230d71da63dd42ee49e86f580056dc",
+      "serve.py": "100644 ee8cf6277e075dd7e4e3d9b3b8c1d841cdb0a1ce",
+      "submission.yaml": "100644 e62fa3b32c43523da39f2f35bf2dd0899338f93d",
+      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
+    },
+    "commit": "08e18a0bb2c4251a23a7a1ab53f23935e43bb262",
+    "dirty": false
+  },
+  "tasks": {
+    "lv-cable-sizing": {
+      "run": "antigravity-ple-engine-20261119-184156",
+      "trial": "lv-cable-sizing__XEDHWAa",
+      "ended": "ok",
+      "reward": 0.011429,
+      "tree": "1645cbd2c57279330bb0981018d856d8fadaf34559e1dc8b52f0f9071cff62bf",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/electrical__lv_cable_sizing__blind/output/submission.zip": "760afe54c003f62c13fdc8ccb99eff0739434c5d"
+      },
+      "final_message": "b2b1be15300b5fcd908a4daf8819a31fef8053ac",
+      "deleted": [],
+      "skipped": []
+    }
+  }
+}
