@@ -81,7 +81,7 @@ CHECK_SHARE = 0.25
 # a check or a fix round starts only with this long to work before its own
 # wrap-up
 MIN_STEP_SEC = 120
-MAX_FIX_ROUNDS = 3
+MAX_FIX_ROUNDS = 2
 
 # The evaluator sets OPENAI_BASE_URL and OPENAI_API_KEY for every model.
 # The SDK handles quick retries; recover() handles longer backoffs. Because
@@ -488,6 +488,134 @@ async def agent(session, messages, tools, until, final=False):
       )
 
 
+AUTO_AUDIT_PY = r"""
+import csv, glob, io, os, zipfile, xml.etree.ElementTree as ET
+from collections import Counter
+
+SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', '.git', '.venv', '__pycache__'}
+VAR_COLS = ('length', 'vd_pct', 'drop', 'shear', 'drift', 'deflection', 'reaction', 'cost', 'amount')
+
+def check_table(rows, label, lines, fails):
+    data_rows = max(0, len(rows) - 1)
+    head = rows[:3]
+    lines.append(f"  Table [{label}]: {data_rows} data rows | head={head}")
+    low = label.lower()
+    if 'register' in low:
+        if data_rows < 25:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 25 required; must extract 25-60+ distinct rules across all corpus PDFs/RFIs/specs/addenda).")
+    elif data_rows <= 1:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (empty or 1-row stub table).")
+    elif data_rows <= 3 and any(k in low for k in ('cost', 'ledger', 'schedule', 'zone', 'chord', 'diaphragm', 'pier', 'drift')):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (must itemize all circuits/zones/members, not a 2-3 row summary).")
+    flat = ' '.join(str(x) for r in rows[1:6] for x in r).lower()
+    for dummy in ('zone1', 'typea', 'chord1', 'placeholder', 'todo', 'dummy'):
+        if dummy in flat:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} contains dummy placeholder '{dummy}'.")
+    if data_rows >= 5 and rows[0]:
+        headers = [str(h).strip().lower() for h in rows[0]]
+        for c_idx, h in enumerate(headers):
+            if any(vc in h for vc in VAR_COLS):
+                col_vals = [str(r[c_idx]).strip() for r in rows[1:] if c_idx < len(r) and str(r[c_idx]).strip() not in ('', '0', '0.0')]
+                if len(col_vals) >= 5:
+                    top_val, top_cnt = Counter(col_vals).most_common(1)[0]
+                    if top_cnt / len(col_vals) >= 0.70:
+                        fails.append(f"[AUTO-AUDIT FAIL] {label} column '{h}' has constant/hardcoded value '{top_val}' in {top_cnt}/{len(col_vals)} rows (must compute actual per-item values from drawings/model).")
+
+def inspect_xlsx_bytes(data, label, lines, fails):
+    try:
+        xz = zipfile.ZipFile(io.BytesIO(data))
+    except Exception as e:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is not a valid xlsx zip: {e}")
+        return
+    shared = []
+    if 'xl/sharedStrings.xml' in xz.namelist():
+        sroot = ET.fromstring(xz.read('xl/sharedStrings.xml'))
+        for si in sroot.findall('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}si'):
+            shared.append(''.join(t.text or '' for t in si.findall('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t')))
+    sheet_names = {}
+    if 'xl/workbook.xml' in xz.namelist():
+        wroot = ET.fromstring(xz.read('xl/workbook.xml'))
+        for idx, sh in enumerate(wroot.findall('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}sheet'), 1):
+            sheet_names[f'xl/worksheets/sheet{idx}.xml'] = sh.attrib.get('name', f'sheet{idx}')
+    for xname in sorted(xz.namelist()):
+        if not xname.startswith('xl/worksheets/sheet') or not xname.endswith('.xml'):
+            continue
+        sname = sheet_names.get(xname, os.path.basename(xname))
+        root = ET.fromstring(xz.read(xname))
+        rows = []
+        for r in root.findall('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}row'):
+            vals = []
+            for c in r.findall('{http://schemas.openxmlformats.org/spreadsheetml/2006/main}c'):
+                t = c.attrib.get('t', '')
+                v = c.find('{http://schemas.openxmlformats.org/spreadsheetml/2006/main}v')
+                is_el = c.find('.//{http://schemas.openxmlformats.org/spreadsheetml/2006/main}t')
+                if t == 's' and v is not None and v.text and v.text.isdigit():
+                    idx = int(v.text)
+                    vals.append(shared[idx] if idx < len(shared) else v.text)
+                elif is_el is not None:
+                    vals.append(is_el.text or '')
+                elif v is not None:
+                    vals.append(v.text or '')
+                else:
+                    vals.append('')
+            if any(str(x).strip() for x in vals):
+                rows.append(vals)
+        check_table(rows, f"{label}::{sname}", lines, fails)
+
+def inspect_csv_bytes(data, label, lines, fails):
+    rows = [r for r in csv.reader(io.StringIO(data.decode('utf-8', 'ignore'))) if any(str(x).strip() for x in r)]
+    check_table(rows, label, lines, fails)
+
+lines, fails = [], []
+roots = ['.'] + ([ '/filesystem' ] if os.path.exists('/filesystem') else [])
+seen = set()
+for rt in roots:
+    for dirpath, dirnames, filenames in os.walk(rt):
+        dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS]
+        for fn in sorted(filenames):
+            p = os.path.abspath(os.path.join(dirpath, fn))
+            if p in seen:
+                continue
+            seen.add(p)
+            low = fn.lower()
+            if low.endswith('.zip') and ('output' in p.lower() or 'submission' in low):
+                lines.append(f"ZIP {p} ({os.path.getsize(p)} bytes):")
+                try:
+                    z = zipfile.ZipFile(p)
+                    for zn in sorted(z.namelist()):
+                        zdata = z.read(zn)
+                        lines.append(f"  member {zn}: {len(zdata)} bytes")
+                        if zn.lower().endswith('.xlsx'):
+                            inspect_xlsx_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                        elif zn.lower().endswith('.csv'):
+                            inspect_csv_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                except Exception as e:
+                    fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
+            elif 'output' in p.lower() or dirpath == '.':
+                if low.endswith('.xlsx'):
+                    inspect_xlsx_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.csv'):
+                    inspect_csv_bytes(open(p, 'rb').read(), fn, lines, fails)
+
+print('\n'.join(lines[:60]))
+if fails:
+    print('\n--- AUTO-AUDIT FAILURES ---')
+    print('\n'.join(dict.fromkeys(fails)))
+"""
+
+
+async def auto_audit(session):
+  """Runs a deterministic Python inspection of deliverables in the container."""
+  try:
+    res = await session.bash(
+        f"python3 -c {json.dumps(AUTO_AUDIT_PY)}", timeout_sec=30
+    )
+    out = (res.stdout or "") + (res.stderr or "")
+    return out[:8000], "[AUTO-AUDIT FAIL]" in out
+  except Exception as exc:  # pylint: disable=broad-exception-caught
+    return f"auto_audit skipped: {exc}", False
+
+
 async def solve(session):
   """Executes the planner, worker, and verifier loop for `session`.
 
@@ -536,9 +664,13 @@ async def solve(session):
   for _ in range(MAX_FIX_ROUNDS):
     if not time_for(until(CHECK_SHARE / 2)):
       break
+    audit_text, audit_failed = await auto_audit(session)
+    await session.log(
+        f"auto_audit (failed={audit_failed}): {audit_text[:1000]}"
+    )
     review = (
         f"## Task\n{task}\n\n## Plan\n{plan}\n\n## The engineer's"
-        f" summary\n{summary}"
+        f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}"
     )
     verdict = await agent(
         session,
@@ -547,14 +679,23 @@ async def solve(session):
         until(CHECK_SHARE / 2),
     )
     await session.log(f"verifier: {verdict[:1000]}")
-    # Only accept an explicit PASS verdict; never silently pass on an empty reply.
+    # Only accept an explicit PASS verdict when deterministic auto_audit also passed.
     cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
-    if cleaned_verdict == "PASS" or not time_for(WRAP_UP_SEC):
+    if (cleaned_verdict == "PASS" and not audit_failed) or not time_for(
+        WRAP_UP_SEC
+    ):
       break
-    gaps_text = verdict.strip() or (
-        "Verifier produced an empty response. Re-verify every deliverable path,"
-        " unit conversion, and hard constraint (G=1) before finalizing."
-    )
+    gaps_text = verdict.strip()
+    if audit_failed:
+      gaps_text = (
+          f"Deterministic container audit found critical failures:\n{audit_text}\n\n"
+          f"Reviewer notes:\n{gaps_text}"
+      )
+    elif not gaps_text:
+      gaps_text = (
+          "Verifier produced an empty response. Re-verify every deliverable path,"
+          " unit conversion, and hard constraint (G=1) before finalizing."
+      )
     work.append({
         "role": "user",
         "content": (
