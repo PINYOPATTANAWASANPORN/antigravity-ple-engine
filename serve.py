@@ -369,9 +369,9 @@ async def agent(session, messages, tools, until, final=False):
     if left is None:
       timeout = None
     elif wrap_up:
-      timeout = min(WRAP_UP_SEC, left)
+      timeout = max(1.0, min(WRAP_UP_SEC, left))
     else:
-      timeout = left - until
+      timeout = max(1.0, left - until)
     try:
       reply = await asyncio.wait_for(
           client.chat.completions.create(
@@ -401,6 +401,12 @@ async def agent(session, messages, tools, until, final=False):
           reply.usage.completion_tokens,
           getattr(details, "cached_tokens", 0) or 0,
       )
+    if not getattr(reply, "choices", None):
+      if nudges < MAX_NUDGES:
+        nudges += 1
+        await session.log("model returned empty choices; nudging")
+        continue
+      return head
     message, cut = (
         reply.choices[0].message,
         reply.choices[0].finish_reason == "length",
@@ -439,10 +445,11 @@ async def agent(session, messages, tools, until, final=False):
       messages.append(
           {"role": "tool", "tool_call_id": call["id"], "content": content}
       )
-    if left is not None:
+    rem_now = session.time_left()
+    if rem_now is not None:
+      mins_left = max(0, int((rem_now - until) // 60))
       messages[-1]["content"] += (
-          f"\n[{int((session.time_left() - until) // 60)} minutes left for this"
-          " step]"
+          f"\n[{mins_left} minutes left for this step]"
       )
 
 
@@ -505,18 +512,20 @@ async def solve(session):
         until(CHECK_SHARE / 2),
     )
     await session.log(f"verifier: {verdict[:1000]}")
-    # PASS alone in any letter case (Markdown emphasis and a full stop aside),
-    # or an empty reply, names no gaps
-    if verdict.strip("*_. \r\n\t").upper() in ("", "PASS") or not time_for(
-        WRAP_UP_SEC
-    ):
+    # Only accept an explicit PASS verdict; never silently pass on an empty reply.
+    cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
+    if cleaned_verdict == "PASS" or not time_for(WRAP_UP_SEC):
       break
+    gaps_text = verdict.strip() or (
+        "Verifier produced an empty response. Re-verify every deliverable path,"
+        " unit conversion, and hard constraint (G=1) before finalizing."
+    )
     work.append({
         "role": "user",
         "content": (
             "A reviewer checked your files and found these"
-            f" gaps:\n{verdict}\n\nFix them, then reply with your updated"
-            " summary."
+            f" gaps:\n{gaps_text}\n\nFix them, then reply with your updated"
+            " comprehensive engineering summary."
         ),
     })
     summary = (
