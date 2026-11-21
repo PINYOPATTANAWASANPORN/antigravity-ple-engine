@@ -94,13 +94,14 @@ PLANNER = """You are the Principal Physical-Engineering Planner in a Linux conta
 Do NOT create or modify any deliverable files.
 MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
 1. Inventory ALL files in {workdir} and any input/mounted directories (e.g. `find . -maxdepth 4` and check `/filesystem` if present).
-2. Write and run a quick Python inspection script to dump:
+2. If MCP servers are listed in the task context, use `mcp_search` and `mcp_call` to inspect all project apps (email, documents, spreadsheets, CAD).
+3. Write and run a quick Python inspection script to dump:
    - Every `.xlsx`/`.csv` sheet name, column headers, and sample rows;
-   - Full text of every `.pdf`, `.md`, `.txt`, `.json`, `.yaml` specification/corpus document (`pdfplumber`/`pypdf`/`pdftotext`);
+   - Full text of every `.pdf`, `.docx`, `.md`, `.txt`, `.json`, `.yaml` specification/corpus document (`pdfplumber`/`pypdf`/`pdftotext`/`python-docx`);
    - Layers/entities of any `.dxf`/`.ifc` files.
-3. Output a Corpus-Grounded Engineering Execution Plan containing:
+4. Output a Corpus-Grounded Engineering Execution Plan containing:
    - DELIVERABLES: Exact output paths, filenames, formats, and exact required sheet names / column headers / CAD layers.
-   - CORPUS FACTS, REVISION PRECEDENCE & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note. Check \
+   - CORPUS FACTS, REVISION PRECEDENCE & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note/email. Check \
 revision numbers/dates: latest Revisions, Addenda, RFIs, and field memos ALWAYS supersede older base documents (e.g. Rev 3 \
 supersedes Rev 2 — explicitly list both superseded and governing values!). Extract 25-60+ distinct quantitative rules with \
 their EXACT numeric value and unit. Cite ONLY documents in the corpus. Lock SI vs Imperial units.
@@ -111,24 +112,27 @@ calculations AND matched by a numeric row in `constraint_register.xlsx`. Breakin
 WORKER = """You are a Senior Licensed Physical-Engineering Specialist executing a task in a Linux container with no internet \
 access (bash starts in {workdir}). Use the plan below, and always verify exact schemas/values directly against source files.
 MANDATORY ENGINEERING RULES:
-1. ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
+1. MCP APPS & ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: If MCP servers are present, use `mcp_search` and `mcp_call` to read/update project apps (email, spreadsheets, docs, CAD) as required. Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
 Addendum / RFI parameter when documents conflict (never use a superseded Rev value), and document the conflict resolution \
 with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge.
-2. HIGH-PRECISION CONSTRAINT REGISTER (PRECISION >= 0.60 CLIFF): In `constraint_register.xlsx`, every row MUST cite an \
-actual document from the project corpus (e.g. exact spec, UFC, NFPA/NEC, EDS, geo/mech memo, RFI, addendum — NEVER write \
-generic fake names like `'Project Spec'` or `'Derived Requirement N'`, which count as bad_rows and zero out your score if \
-precision drops below 0.60!). Put the concrete numeric value in `value` and its unit in `unit` wherever a quantitative \
-limit/parameter exists. Never pad the register with synthetic loop rows!
+2. HIGH-PRECISION & HIGH-RECALL CONSTRAINT REGISTER (PRECISION >= 0.60, TARGET 40-100+ REAL ROWS): In `constraint_register.xlsx`, \
+every row MUST cite an actual document from the project corpus (exact spec, UFC, NFPA/NEC, EDS, geo/mech memo, RFI, \
+addendum — NEVER write generic fake names like `'Project Spec'` or `'Derived Requirement N'`, which count as bad_rows and \
+zero out your score if precision drops below 0.60!). Extract 40-100+ genuine, atomic rows (1 row = 1 document + 1 clause + \
+1 concrete numeric `value` and `unit`) covering EVERY governing code edition, environmental temp, thermal/soil/wind/seismic \
+parameter, derating, voltage-drop/drift limit, duct/spacing/geometry rule, standardization, and cost/unit-price rule so \
+`register_recall_hard` reaches 1.0 (missing even 1 hard rule sets `[h=1] = 0`). Never pad with synthetic loop rows!
 3. 1-TO-1 CROSS-SHEET & DXF PARITY (NO SYNTHETIC LOOPS): Every item/circuit/zone/pier in the master schedule MUST keep its \
 exact real description, endpoints (`from`/`to`), and parameters from the input drawings/schedules (NEVER overwrite real \
 descriptions with `'Circuit Description 1'`, `'Device 1'`, or `100 + i`!). Compute `vd_pct` and `drop_v` to 2-3 decimal \
 places from actual circuit current, length, and impedance. Every `.dxf` MUST include a Title Block containing the exact \
 sheet number (e.g. `E-621`), project name, and project number, plus all schedule rows as TEXT/MTEXT.
-4. COMPUTE, OPTIMIZE & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
+4. COMPUTE, OPTIMIZE (O' SCORE) & SELF-AUDIT IN PYTHON: Write and run Python solvers (`numpy`/`scipy`/`openpyxl`/`ezdxf`/`reportlab`) to:
    - Enforce ALL hard constraints (equilibrium, capacity >= demand, derating, voltage drop/drift <= limit, spacing/geometry rules) so G=1;
-   - Minimize/maximize the objective (e.g., installed cost, weight) so O' is near-optimal (never use an unoptimized or infinite-cost design);
-   - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file outputs.
-When done, reply without calling a tool: summarize each deliverable path, computed metrics, and verification results."""
+   - DO NOT stop at the first feasible solution: run a second optimization pass (MILP / `scipy.optimize` / iterative downsizing) to minimize installed cost or maximize the design objective (O') while keeping 100% hard-constraint compliance;
+   - For any `.ifc` or 3D spatial routing deliverable: run `ifcopenshell.validate` (zero EXPRESS violations, valid orthogonal `IfcDirection`/`ExtrudedDirection`), verify zero 3D AABB hard clashes against structure/other services, and verify full end-to-end connectivity;
+   - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file/IFC/DOCX/PDF outputs.
+When done, reply without calling a tool with a structured final summary listing: (a) exact deliverable file paths, (b) key calculated numerical results, (c) governing codes/documents and clauses with verbatim values, and (d) any superseded documents excluded."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
 receive the task, plan, worker summary, and the Deterministic Container Audit. Do NOT create or modify any file.
@@ -136,7 +140,8 @@ Run a thorough Python audit script via `bash` (and `read_file`) to independently
 1. If the Deterministic Container Audit shows ANY `[AUTO-AUDIT FAIL]`, you MUST reject and list every failure.
 2. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
 3. Verify `constraint_register.xlsx` cites ONLY real corpus documents (ZERO fake `'Project Spec'` or `'Derived Requirement N'` padding rows — precision < 0.60 zeroes the score!) and uses concrete numeric `value` and `unit` cells for all quantitative rules from the latest Revision/Addendum.
-4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
+4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.ifc` (run `ifcopenshell.validate`, check zero 3D hard clashes and full connectivity), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
+5. For design/optimization tasks, verify that an explicit optimization pass was run to improve the design objective (O') beyond a naive feasible baseline while preserving all hard constraints (G=1).
 If ANY check fails, reply with a numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
 
@@ -180,6 +185,63 @@ TOOLS = [
     ),
 ]
 READ_ONLY = TOOLS[:2]
+MCP_TOOLS = [
+    tool(
+        "mcp_search",
+        "Search available task MCP app tools by keyword (empty query lists server summary and tool names/schemas).",
+        query="string",
+    ),
+    tool(
+        "mcp_call",
+        "Invoke a task MCP tool on a server with a JSON object string of arguments.",
+        server="string",
+        tool_name="string",
+        arguments_json="string",
+    ),
+]
+
+
+async def setup_mcp(session):
+  """Initializes all `session.mcp_servers` and caches their tool catalogs.
+
+  Args:
+    session: Active `taskbridge.Session` for the task.
+
+  Returns:
+    Tuple `(mcp_state, summary_text)` where `mcp_state` holds initialized
+    clients and tool definitions, and `summary_text` is a compact catalog note.
+  """
+  clients, catalog = {}, {}
+  servers = getattr(session, "mcp_servers", None) or []
+  if not servers:
+    return {"clients": clients, "catalog": catalog}, ""
+  summary_lines = ["## Available Task MCP Servers"]
+  for srv in servers:
+    sname = str(srv.get("name") or "apps")
+    url = str(srv.get("url") or "")
+    if not url:
+      continue
+    try:
+      client_mcp = taskbridge.MCPClient(session, url)
+      await client_mcp.initialize()
+      tools = await client_mcp.list_tools()
+      clients[sname] = client_mcp
+      catalog[sname] = tools
+      names = [t["name"] for t in tools[:40]]
+      more = f" (+{len(tools) - 40} more)" if len(tools) > 40 else ""
+      summary_lines.append(
+          f"- Server `{sname}` ({len(tools)} tools): {', '.join(names)}{more}"
+      )
+      await session.log(f"mcp initialized `{sname}`: {len(tools)} tools")
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+      await session.log(f"mcp init failed `{sname}`: {exc}")
+      summary_lines.append(f"- Server `{sname}`: init error ({exc})")
+  if clients:
+    summary_lines.append(
+        "Use `mcp_search(query)` to inspect tool schemas and"
+        " `mcp_call(server, tool_name, arguments_json)` to invoke them."
+    )
+  return {"clients": clients, "catalog": catalog}, "\n".join(summary_lines)
 
 
 def clip(text):
@@ -227,12 +289,13 @@ def marked(messages):
               "cache_control": {"type": "ephemeral"},
           }],
       }
-    else:
-      out[i] = {**m, "cache_control": {"type": "ephemeral"}}
+    elif isinstance(content, list) and content and isinstance(content[-1], dict):
+      last = {**content[-1], "cache_control": {"type": "ephemeral"}}
+      out[i] = {**m, "content": [*content[:-1], last]}
   return out
 
 
-async def run_tool(session, fn):
+async def run_tool(session, fn, mcp_state=None):
   """Executes a single tool call in the task container and returns its output.
 
   Rewrites `fn["arguments"]` as canonical JSON (or `"{}"` if invalid) so the
@@ -242,6 +305,7 @@ async def run_tool(session, fn):
   Args:
     session: Active `taskbridge.Session` connected to the task container.
     fn: Function-call dictionary containing `name` and `arguments`.
+    mcp_state: Optional dict of initialized MCP clients and catalogs.
 
   Returns:
     The clipped tool output or error string to send back to the model.
@@ -277,9 +341,43 @@ async def run_tool(session, fn):
           f"wrote {await session.write_file(args['path'], args['content'])}"
           f" bytes to {args['path']}"
       )
+    if name == "mcp_search":
+      catalog = (mcp_state or {}).get("catalog", {})
+      q = str(args.get("query") or "").strip().lower()
+      matches = []
+      for sname, tlist in catalog.items():
+        for t in tlist:
+          hay = f"{t['name']} {t.get('description', '')}".lower()
+          if not q or q in hay:
+            matches.append({
+                "server": sname,
+                "name": t["name"],
+                "description": t.get("description", "")[:240],
+                "inputSchema": t.get("inputSchema", {}),
+            })
+            if len(matches) >= 25:
+              break
+        if len(matches) >= 25:
+          break
+      return clip(json.dumps(matches, ensure_ascii=False))
+    if name == "mcp_call":
+      clients = (mcp_state or {}).get("clients", {})
+      sname = str(args.get("server") or "")
+      tname = str(args.get("tool_name") or "")
+      if sname not in clients:
+        return f"error: unknown MCP server {sname!r}; available={list(clients)}"
+      raw_args = args.get("arguments_json") or "{}"
+      try:
+        parsed_args = json.loads(raw_args) if isinstance(raw_args, str) else raw_args
+        if not isinstance(parsed_args, dict):
+          raise TypeError("arguments_json must decode to a JSON object")
+      except (TypeError, ValueError) as exc:
+        return f"error: invalid arguments_json ({exc})"
+      res = await clients[sname].call_tool(tname, parsed_args)
+      return clip(json.dumps(res, ensure_ascii=False))
     return f"error: there is no tool named {name}"
   # ValueError: content with an unpaired surrogate
-  except (taskbridge.TaskError, KeyError, ValueError) as exc:
+  except (taskbridge.TaskError, taskbridge.MCPError, KeyError, ValueError) as exc:
     return f"error: {type(exc).__name__}: {exc}"
 
 
@@ -364,6 +462,25 @@ async def shorten(session, messages):
   return True
 
 
+def prune_context(messages, max_chars=75000):
+  """Trims older long tool outputs proactively before hitting context/TPM caps.
+
+  Keeps system prompt (`[0]`), initial task (`[1]`), and the last 8 messages
+  intact while capping older tool outputs to `CUT_KEEP` characters.
+  """
+  total = sum(len(str(m.get("content") or "")) for m in messages)
+  if total <= max_chars or len(messages) <= 10:
+    return
+  for m in messages[2:-8]:
+    if m.get("role") == "tool":
+      c = m.get("content") or ""
+      if len(c) > CUT_KEEP:
+        m["content"] = (
+            c[:CUT_KEEP]
+            + "\n[... trimmed older tool output to stay within token budget]"
+        )
+
+
 def conversation(system, session, prompt):
   """Creates the initial `[system, user]` message list for a role.
 
@@ -381,7 +498,7 @@ def conversation(system, session, prompt):
   ]
 
 
-async def agent(session, messages, tools, until, final=False):
+async def agent(session, messages, tools, until, final=False, mcp_state=None):
   """Runs the tool-calling loop on `messages` until the model answers.
 
   Prompts the model to wrap up immediately once fewer than `until` seconds
@@ -395,13 +512,15 @@ async def agent(session, messages, tools, until, final=False):
     until: Remaining task time threshold (in seconds) at which this step wraps
       up.
     final: Whether to record responses in `session.final_message`.
+    mcp_state: Optional initialized MCP clients and catalogs.
 
   Returns:
     The final text response produced by this agent step.
   """
   # head: the start of an answer cut off at the output limit
-  nudges, head, waits = 0, "", iter(RETRY_WAITS)
+  nudges, head, waits, last_sig, repeat_sig = 0, "", iter(RETRY_WAITS), None, 0
   while True:
+    prune_context(messages)
     left = session.time_left()  # None when the task has no time limit
     wrap_up = left is not None and left < until
     if wrap_up and messages[-1:] != [WRAP_UP]:  # asked once, also on a retry
@@ -416,15 +535,19 @@ async def agent(session, messages, tools, until, final=False):
     else:
       timeout = max(1.0, left - until)
     try:
+      kwargs = {
+          "model": MODEL,
+          "messages": marked(messages),
+          "tools": tools,
+          "tool_choice": "none" if wrap_up else "auto",
+          "max_completion_tokens": MAX_OUTPUT_TOKENS,
+      }
+      if os.environ.get("REASONING_EFFORT"):
+        kwargs["reasoning_effort"] = os.environ["REASONING_EFFORT"]
+      elif "claude" not in MODEL.lower():
+        kwargs["reasoning_effort"] = EFFORT
       reply = await asyncio.wait_for(
-          client.chat.completions.create(
-              model=MODEL,
-              messages=marked(messages),
-              tools=tools,
-              tool_choice="none" if wrap_up else "auto",
-              reasoning_effort=EFFORT,
-              max_completion_tokens=MAX_OUTPUT_TOKENS,
-          ),
+          client.chat.completions.create(**kwargs),
           timeout,
       )
     except asyncio.TimeoutError:
@@ -484,10 +607,15 @@ async def agent(session, messages, tools, until, final=False):
     nudges, head = 0, ""
     messages.append(turn)
     for call in turn["tool_calls"]:
+      sig = (call["function"]["name"], call["function"]["arguments"])
+      repeat_sig = repeat_sig + 1 if sig == last_sig else 1
+      last_sig = sig
       await session.log(
           f"{call['function']['name']} {call['function']['arguments'][:200]}"
       )
-      content = await run_tool(session, call["function"])
+      content = await run_tool(session, call["function"], mcp_state=mcp_state)
+      if repeat_sig >= 3:
+        content += "\n[Loop guard: identical tool call repeated 3+ times; change approach or inspect the error directly.]"
       messages.append(
           {"role": "tool", "tool_call_id": call["id"], "content": content}
       )
@@ -500,10 +628,10 @@ async def agent(session, messages, tools, until, final=False):
 
 
 AUTO_AUDIT_PY = r"""
-import csv, glob, io, os, re, zipfile, xml.etree.ElementTree as ET
+import ast, csv, glob, io, os, re, zipfile, xml.etree.ElementTree as ET
 from collections import Counter
 
-SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', '.git', '.venv', '__pycache__'}
+SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', 'library', '.git', '.venv', '__pycache__', 'tools'}
 VAR_COLS = ('length', 'vd_pct', 'drop', 'shear', 'drift', 'deflection', 'reaction', 'cost', 'amount', 'material', 'labor')
 NUM_RE = re.compile(r'^[-+]?\d+(\.\d+)?%?$')
 SYNTH_RE = re.compile(r'(circuit description|derived requirement|device|requirement|rule)\s+\d+|project spec', re.I)
@@ -515,6 +643,9 @@ def check_table(rows, label, lines, fails):
     low = label.lower()
     headers = [str(h).strip().lower() for h in rows[0]] if rows else []
     all_flat = ' '.join(str(x) for r in rows[1:] for x in r)
+    ferr = re.search(r'#(REF|DIV/0|VALUE|NAME\?|NUM!|N/A)!?', all_flat)
+    if ferr and ('formula' in low or 'calc' in low or 'schedule' in low or 'register' in low or 'estimate' in low or 'boq' in low or data_rows > 0):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} contains Excel error token '{ferr.group(0)}'. Fix broken cell formulas before finishing.")
     sm = SYNTH_RE.search(all_flat)
     if sm:
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains synthetic loop/fake text '{sm.group(0)}'. NEVER pad tables with synthetic 'for i in range' loops or fake 'Project Spec' names (causes bad_rows and zeroes precision)! Use only real extracted descriptions, endpoints, and corpus documents.")
@@ -571,6 +702,79 @@ def inspect_md_bytes(data, label, lines, fails):
     lines.append(f"  MD [{label}]: {len(txt)} chars, tables={txt.count('|') // 3}")
     if len(txt.strip()) < 1200 or '|' not in txt:
         fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars or lacks Markdown tables (must include comprehensive design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs for the judge).")
+
+def inspect_py_bytes(data, label, lines, fails):
+    txt = data.decode('utf-8', 'ignore')
+    nlines = len(txt.splitlines())
+    lines.append(f"  PY [{label}]: {len(txt)} chars, {nlines} lines")
+    try:
+        ast.parse(txt)
+    except SyntaxError as e:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has Python SyntaxError: {e}")
+    if nlines < 10:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has only {nlines} lines (likely stub script).")
+
+def inspect_ifc_bytes(data, label, lines, fails):
+    txt = data.decode('utf-8', 'ignore')
+    ents = len(re.findall(r'^#\d+\s*=\s*IFC', txt, re.M | re.I))
+    lines.append(f"  IFC [{label}]: {len(data)} bytes, {ents} IFC entities")
+    if 'ISO-10303-21;' not in txt[:500] or ents < 10:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is missing valid ISO-10303-21 header or has only {ents} IFC entities.")
+        return
+    try:
+        import tempfile, ifcopenshell, ifcopenshell.validate
+        with tempfile.NamedTemporaryFile(suffix='.ifc', delete=False) as tf:
+            tf.write(data)
+            tpath = tf.name
+        try:
+            model = ifcopenshell.open(tpath)
+            vlogger = ifcopenshell.validate.json_logger()
+            ifcopenshell.validate.validate(model, vlogger)
+            errs = getattr(vlogger, 'statements', []) or []
+            if errs:
+                first_msg = str(errs[0].get('message', errs[0]))[:300]
+                fails.append(f"[AUTO-AUDIT FAIL] {label} has {len(errs)} IFC schema/EXPRESS violation(s), first: {first_msg}")
+        finally:
+            try:
+                os.unlink(tpath)
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    except Exception as e:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} failed ifcopenshell open/validate: {e}")
+
+def inspect_docx_bytes(data, label, lines, fails):
+    try:
+        dz = zipfile.ZipFile(io.BytesIO(data))
+        doc_xml = dz.read('word/document.xml')
+        root = ET.fromstring(doc_xml)
+        w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        txt = ''.join(t.text or '' for t in root.findall(f'.//{w}t'))
+        tbls = len(root.findall(f'.//{w}tbl'))
+        lines.append(f"  DOCX [{label}]: {len(txt)} text chars, {tbls} tables")
+        if len(txt.strip()) < 300:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {len(txt.strip())} text chars (blank or incomplete memo).")
+    except Exception as e:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is not a valid docx: {e}")
+
+def inspect_pdf_bytes(data, label, lines, fails):
+    pages, tlen = 0, -1
+    try:
+        import fitz
+        doc = fitz.open(stream=data, filetype='pdf')
+        pages = len(doc)
+        tlen = sum(len(p.get_text() or '') for p in doc)
+    except Exception:
+        pass
+    if tlen < 0:
+        if not data.startswith(b'%PDF-') or len(data) < 2048:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} is invalid or too small ({len(data)} bytes).")
+        lines.append(f"  PDF [{label}]: {len(data)} bytes")
+    else:
+        lines.append(f"  PDF [{label}]: {pages} pages, {tlen} text chars")
+        if pages < 1 or tlen < 200:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {pages} pages / {tlen} text chars (empty or stub calculation PDF).")
 
 def inspect_xlsx_bytes(data, label, lines, fails):
     try:
@@ -644,23 +848,67 @@ for rt in roots:
                             inspect_dxf_bytes(zdata, f"{fn}/{zn}", lines, fails)
                         elif zn.lower().endswith('.md'):
                             inspect_md_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                        elif zn.lower().endswith('.pdf'):
+                            inspect_pdf_bytes(zdata, f"{fn}/{zn}", lines, fails)
                 except Exception as e:
                     fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
-            elif 'output' in p.lower() or dirpath == '.':
+            elif any(k in p.lower() for k in ('output', '/submission/', '/out/', '/deliverable', '/result')) or dirpath == '.':
                 if low.endswith('.xlsx'):
                     inspect_xlsx_bytes(open(p, 'rb').read(), fn, lines, fails)
                 elif low.endswith('.csv'):
                     inspect_csv_bytes(open(p, 'rb').read(), fn, lines, fails)
                 elif low.endswith('.dxf'):
                     inspect_dxf_bytes(open(p, 'rb').read(), fn, lines, fails)
-                elif low.endswith('.md'):
+                elif low.endswith('.md') and low not in {'task.md', 'instruction.md', 'readme.md'}:
                     inspect_md_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.ifc'):
+                    inspect_ifc_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.docx') and ('output' in p.lower() or dirpath == '.'):
+                    inspect_docx_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low.endswith('.pdf') and ('output' in p.lower() or '/submission/' in p.lower()):
+                    inspect_pdf_bytes(open(p, 'rb').read(), fn, lines, fails)
+                elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
+                    inspect_py_bytes(open(p, 'rb').read(), fn, lines, fails)
 
 print('\n'.join(lines[:60]))
 if fails:
     print('\n--- AUTO-AUDIT FAILURES ---')
     print('\n'.join(dict.fromkeys(fails)))
 """
+
+
+CIRCUIT_SCAN_PY = r"""
+import os
+exts = set()
+for rt in ['.'] + (['/filesystem'] if os.path.exists('/filesystem') else []):
+    for dp, dns, fns in os.walk(rt):
+        dns[:] = [d for d in dns if d.lower() not in {'.git', '.venv', '__pycache__'}]
+        for fn in fns:
+            _, ext = os.path.splitext(fn.lower())
+            if ext:
+                exts.add(ext)
+print(','.join(sorted(exts)))
+"""
+
+SPARSITY_CIRCUITS = {
+    ".ifc": "[BIM/IFC Circuit] Validate EXPRESS/schema via `ifcopenshell.validate`, orthogonal `IfcDirection`/`ExtrudedDirection`, zero 3D AABB clashes, and end-to-end service connectivity.",
+    ".dxf": "[CAD/DXF Circuit] Verify exact required layers, Title Block (sheet ID + project name/number), and 1-to-1 TEXT/MTEXT schedule parity.",
+    ".xlsx": "[Spreadsheet/Schedule Circuit] Enforce zero `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`, zero synthetic loop rows, 1-to-1 row parity, and conservation/equilibrium totals.",
+    ".fds": "[Simulation/Convergence Circuit] Verify mesh/grid independence, convergence residuals, boundary conditions, and energy/mass conservation.",
+}
+
+
+async def detect_circuits(session):
+  """Activates sparse domain engineering circuits based on container file types."""
+  try:
+    res = await session.exec(f"python3 -c {json.dumps(CIRCUIT_SCAN_PY)}")
+    exts = {e.strip() for e in str(res.get("output") or "").split(",") if e.strip()}
+    active = [msg for ext, msg in SPARSITY_CIRCUITS.items() if ext in exts]
+    if not active:
+      return ""
+    return "## Active Engineering Circuits (VEB Sparse Activation)\n" + "\n".join(f"- {a}" for a in active)
+  except Exception:  # pylint: disable=broad-exception-caught
+    return ""
 
 
 async def auto_audit(session):
@@ -708,67 +956,96 @@ async def solve(session):
     left = session.time_left()
     return left is None or left - wrap_up >= MIN_STEP_SEC
 
+  mcp_state, mcp_summary = await setup_mcp(session)
+  has_mcp = bool(mcp_state["clients"])
+  planner_tools = READ_ONLY + (MCP_TOOLS if has_mcp else [])
+  worker_tools = TOOLS + (MCP_TOOLS if has_mcp else [])
+
   task = session.instruction
-  plan = await agent(
-      session,
-      conversation(PLANNER, session, task),
-      READ_ONLY,
-      until(1 - PLAN_SHARE),
-  )
-  await session.log(f"plan: {plan[:1000]}")
-  work = conversation(WORKER, session, f"{task}\n\n## Plan\n{plan}")
-  summary = await agent(session, work, TOOLS, until(CHECK_SHARE), final=True)
-  for _ in range(MAX_FIX_ROUNDS):
-    if not time_for(until(CHECK_SHARE / 2)):
-      break
-    audit_text, audit_failed = await auto_audit(session)
-    await session.log(
-        f"auto_audit (failed={audit_failed}): {audit_text[:1000]}"
-    )
-    review = (
-        f"## Task\n{task}\n\n## Plan\n{plan}\n\n## The engineer's"
-        f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}"
-    )
-    verdict = await agent(
+  circuits_ctx = await detect_circuits(session)
+  extra_ctx = "\n\n".join(x for x in (mcp_summary, circuits_ctx) if x)
+  task_ctx = f"{task}\n\n{extra_ctx}" if extra_ctx else task
+  summary = ""
+  try:
+    plan = await agent(
         session,
-        conversation(VERIFIER, session, review),
-        READ_ONLY,
-        until(CHECK_SHARE / 2),
+        conversation(PLANNER, session, task_ctx),
+        planner_tools,
+        until(1 - PLAN_SHARE),
+        mcp_state=mcp_state,
     )
-    await session.log(f"verifier: {verdict[:1000]}")
-    # Only accept an explicit PASS verdict when deterministic auto_audit also passed.
-    cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
-    if (cleaned_verdict == "PASS" and not audit_failed) or not time_for(
-        WRAP_UP_SEC
-    ):
-      break
-    gaps_text = verdict.strip()
-    if audit_failed:
-      gaps_text = (
-          f"Deterministic container audit found critical failures:\n{audit_text}\n\n"
-          f"Reviewer notes:\n{gaps_text}"
-      )
-    elif not gaps_text:
-      gaps_text = (
-          "Verifier produced an empty response. Re-verify every deliverable path,"
-          " unit conversion, and hard constraint (G=1) before finalizing."
-      )
-    work.append({
-        "role": "user",
-        "content": (
-            "A reviewer checked your files and found these"
-            f" gaps:\n{gaps_text}\n\nCRITICAL: Fix only the specific defective"
-            " fields/formulas in your existing solver script while keeping ALL"
-            " real extracted circuit/member descriptions, endpoints, and real"
-            " corpus document citations intact. NEVER overwrite real data with"
-            " synthetic `for i in range` loops ('Circuit Description 1',"
-            " 'Derived Requirement 1', 'Project Spec', or 100+i)! Reply with"
-            " your updated comprehensive engineering summary."
-        ),
-    })
-    summary = (
-        await agent(session, work, TOOLS, WRAP_UP_SEC, final=True) or summary
+    await session.log(f"plan: {plan[:1000]}")
+    work = conversation(WORKER, session, f"{task_ctx}\n\n## Plan\n{plan}")
+    summary = await agent(
+        session,
+        work,
+        worker_tools,
+        until(CHECK_SHARE),
+        final=True,
+        mcp_state=mcp_state,
     )
+    for _ in range(MAX_FIX_ROUNDS):
+      if not time_for(until(CHECK_SHARE / 2)):
+        break
+      audit_text, audit_failed = await auto_audit(session)
+      await session.log(
+          f"auto_audit (failed={audit_failed}): {audit_text[:1000]}"
+      )
+      review = (
+          f"## Task\n{task_ctx}\n\n## Plan\n{plan}\n\n## The engineer's"
+          f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}"
+      )
+      verdict = await agent(
+          session,
+          conversation(VERIFIER, session, review),
+          planner_tools,
+          until(CHECK_SHARE / 2),
+          mcp_state=mcp_state,
+      )
+      await session.log(f"verifier: {verdict[:1000]}")
+      # Only accept an explicit PASS verdict when deterministic auto_audit also passed.
+      cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
+      if (cleaned_verdict == "PASS" and not audit_failed) or not time_for(
+          WRAP_UP_SEC
+      ):
+        break
+      gaps_text = verdict.strip()
+      if audit_failed:
+        gaps_text = (
+            f"Deterministic container audit found critical failures:\n{audit_text}\n\n"
+            f"Reviewer notes:\n{gaps_text}"
+        )
+      elif not gaps_text:
+        gaps_text = (
+            "Verifier produced an empty response. Re-verify every deliverable path,"
+            " unit conversion, and hard constraint (G=1) before finalizing."
+        )
+      work.append({
+          "role": "user",
+          "content": (
+              "A reviewer checked your files and found these"
+              f" gaps:\n{gaps_text}\n\nCRITICAL: Fix only the specific defective"
+              " fields/formulas in your existing solver script while keeping ALL"
+              " real extracted circuit/member descriptions, endpoints, and real"
+              " corpus document citations intact. NEVER overwrite real data with"
+              " synthetic `for i in range` loops ('Circuit Description 1',"
+              " 'Derived Requirement 1', 'Project Spec', or 100+i)! Reply with"
+              " your updated comprehensive engineering summary."
+          ),
+      })
+      summary = (
+          await agent(
+              session,
+              work,
+              worker_tools,
+              WRAP_UP_SEC,
+              final=True,
+              mcp_state=mcp_state,
+          )
+          or summary
+      )
+  except taskbridge.Cancelled:
+    await session.log("session cancelled on timeout; returning summary so far")
   return summary or session.final_message
 
 
