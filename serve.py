@@ -722,27 +722,40 @@ def inspect_ifc_bytes(data, label, lines, fails):
         fails.append(f"[AUTO-AUDIT FAIL] {label} is missing valid ISO-10303-21 header or has only {ents} IFC entities.")
         return
     try:
-        import tempfile, ifcopenshell, ifcopenshell.validate
+        import subprocess, sys, tempfile
         with tempfile.NamedTemporaryFile(suffix='.ifc', delete=False) as tf:
             tf.write(data)
             tpath = tf.name
         try:
-            model = ifcopenshell.open(tpath)
-            vlogger = ifcopenshell.validate.json_logger()
-            ifcopenshell.validate.validate(model, vlogger)
-            errs = getattr(vlogger, 'statements', []) or []
-            if errs:
-                first_msg = str(errs[0].get('message', errs[0]))[:300]
-                fails.append(f"[AUTO-AUDIT FAIL] {label} has {len(errs)} IFC schema/EXPRESS violation(s), first: {first_msg}")
+            sub_code = (
+                "import json, sys\n"
+                "try:\n"
+                "    import ifcopenshell, ifcopenshell.validate\n"
+                "except ImportError:\n"
+                "    sys.exit(0)\n"
+                "m = ifcopenshell.open(sys.argv[1])\n"
+                "vl = ifcopenshell.validate.json_logger()\n"
+                "ifcopenshell.validate.validate(m, vl)\n"
+                "errs = getattr(vl, 'statements', []) or []\n"
+                "if errs:\n"
+                "    print(json.dumps({'count': len(errs), 'first': str(errs[0].get('message', errs[0]))[:300]}))\n"
+                "    sys.exit(2)\n"
+            )
+            proc = subprocess.run([sys.executable, '-c', sub_code, tpath], capture_output=True, text=True, timeout=30)
+            if proc.returncode == 2:
+                info = proc.stdout.strip()
+                fails.append(f"[AUTO-AUDIT FAIL] {label} failed IFC EXPRESS/schema validation: {info}")
+            elif proc.returncode != 0:
+                sig_note = f"signal {-proc.returncode}" if proc.returncode < 0 else f"exit {proc.returncode}"
+                err_tail = (proc.stderr or proc.stdout or '').strip()[:200]
+                fails.append(f"[AUTO-AUDIT FAIL] {label} crashed ifcopenshell parser ({sig_note}): {err_tail}")
         finally:
             try:
                 os.unlink(tpath)
             except OSError:
                 pass
-    except ImportError:
-        pass
     except Exception as e:
-        fails.append(f"[AUTO-AUDIT FAIL] {label} failed ifcopenshell open/validate: {e}")
+        fails.append(f"[AUTO-AUDIT FAIL] {label} failed ifcopenshell subprocess check: {e}")
 
 def inspect_docx_bytes(data, label, lines, fails):
     try:
@@ -821,7 +834,7 @@ def inspect_csv_bytes(data, label, lines, fails):
     rows = [r for r in csv.reader(io.StringIO(data.decode('utf-8', 'ignore'))) if any(str(x).strip() for x in r)]
     check_table(rows, label, lines, fails)
 
-lines, fails = [], []
+lines, fails, deliverable_count = [], [], 0
 roots = ['.'] + ([ '/filesystem' ] if os.path.exists('/filesystem') else [])
 seen = set()
 for rt in roots:
@@ -834,6 +847,7 @@ for rt in roots:
             seen.add(p)
             low = fn.lower()
             if low.endswith('.zip') and ('output' in p.lower() or 'submission' in low):
+                deliverable_count += 1
                 lines.append(f"ZIP {p} ({os.path.getsize(p)} bytes):")
                 try:
                     z = zipfile.ZipFile(p)
@@ -853,6 +867,8 @@ for rt in roots:
                 except Exception as e:
                     fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
             elif any(k in p.lower() for k in ('output', '/submission/', '/out/', '/deliverable', '/result')) or dirpath == '.':
+                if low.endswith(('.xlsx', '.csv', '.dxf', '.ifc', '.docx', '.pdf')) or (low.endswith('.md') and low not in {'task.md', 'instruction.md', 'readme.md'}) or (low.endswith('.txt') and low not in {'requirements.txt', 'task.txt', 'prompt.txt'}):
+                    deliverable_count += 1
                 if low.endswith('.xlsx'):
                     inspect_xlsx_bytes(open(p, 'rb').read(), fn, lines, fails)
                 elif low.endswith('.csv'):
@@ -870,7 +886,9 @@ for rt in roots:
                 elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
                     inspect_py_bytes(open(p, 'rb').read(), fn, lines, fails)
 
-print('\n'.join(lines[:60]))
+if deliverable_count == 0:
+    fails.append("[AUTO-AUDIT FAIL] No deliverable output files found in workdir/output/submission. Write the required deliverable files before finishing.")
+print('\n'.join(lines[:80]))
 if fails:
     print('\n--- AUTO-AUDIT FAILURES ---')
     print('\n'.join(dict.fromkeys(fails)))
