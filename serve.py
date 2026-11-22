@@ -949,6 +949,10 @@ for rt in roots:
                                 inspect_md_bytes(zdata, f"{fn}/{zn}", lines, fails)
                             elif zn.lower().endswith('.pdf'):
                                 inspect_pdf_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.docx'):
+                                inspect_docx_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.ifc'):
+                                inspect_ifc_bytes(zdata, f"{fn}/{zn}", lines, fails)
                 except Exception as e:
                     fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
             elif any(k in p.lower() for k in ('output', '/submission/', '/out/', '/deliverable', '/result')) or dirpath == '.':
@@ -1123,9 +1127,16 @@ async def solve(session):
       await session.log(
           f"auto_audit (failed={audit_failed}): {audit_text[:1000]}"
       )
+      mcp_audit_note = (
+          "\n\n## MCP Apps Audit Requirement\n"
+          "MCP servers are active. Use `mcp_search`/`mcp_call` to verify that all required"
+          " emails, memos, documents, or spreadsheets in project apps were actually created,"
+          " updated, or saved (not only local files), and that the engineer's final summary"
+          " includes verbatim corpus citations, dates, and numbers."
+      ) if has_mcp else ""
       review = (
           f"## Task\n{task_ctx}\n\n## Plan\n{plan}\n\n## The engineer's"
-          f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}"
+          f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}{mcp_audit_note}"
       )
       verdict = await agent(
           session,
