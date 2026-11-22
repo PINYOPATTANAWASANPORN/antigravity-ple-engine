@@ -53,7 +53,7 @@ WRAP_UP = {
 }
 RESULT_CHARS = 20_000  # a longer tool result loses its middle
 # Seconds between retries once the SDK's own quick retries are exhausted.
-RETRY_WAITS = (5, 15, 30, 60, 120)
+RETRY_WAITS = (5, 15, 30, 60, 120, 180, 300)
 # How endpoints word a 400 saying the conversation no longer fits the context
 # window: Claude, OpenAI and vLLM, Gemini, xAI.
 CONTEXT_FULL = re.compile(
@@ -176,7 +176,7 @@ def tool(name, description, **params):
 TOOLS = [
     tool(
         "bash",
-        "Run a bash command (120 s limit) and return its exit code and output.",
+        "Run a bash command (default 240 s limit; optional timeout_sec 30-600) and return its exit code and output.",
         command="string",
     ),
     tool("read_file", "Read a text file.", path="string"),
@@ -327,13 +327,15 @@ async def run_tool(session, fn, mcp_state=None):
     )
   try:
     if name == "bash":
-      result = await session.exec(args["command"])
-      return clip(f"exit code {result['exit_code']}\n{result['output']}")
+      t_sec = max(30, min(600, int(args.get("timeout_sec") or 240)))
+      result = await session.exec(args["command"], timeout_sec=t_sec)
+      to_note = " [TIMED OUT]" if result.get("timed_out") else ""
+      return clip(f"exit code {result['exit_code']}{to_note}\n{result['output']}")
     if name == "read_file":
       path = args["path"]
       raw = await session.read_file(path)
       ext = pathlib.Path(path).suffix.lower()
-      if ext in {".xlsx", ".xls", ".xlsm", ".pdf", ".zip", ".docx", ".png", ".jpg", ".jpeg", ".bin"} or b"\x00" in raw[:1024]:
+      if ext in {".xlsx", ".xls", ".xlsm", ".pdf", ".zip", ".docx", ".png", ".jpg", ".jpeg", ".bin", ".h5", ".hdf5", ".sqlite", ".db", ".parquet", ".pkl", ".pt", ".npy", ".npz", ".vtk", ".vtu"} or b"\x00" in raw[:1024]:
         return (
             f"error: {path} is a binary {ext or 'file'} ({len(raw)} bytes). "
             "Use bash with Python (e.g. pymupdf/fitz, openpyxl, zipfile) to inspect it."
@@ -1172,6 +1174,10 @@ async def solve(session):
       )
   except taskbridge.Cancelled:
     await session.log("session cancelled on timeout; returning summary so far")
+  except openai.APIError as exc:
+    await session.log(f"model APIError ({type(exc).__name__}): {str(exc)[:200]}")
+    if not (summary or session.final_message):
+      raise
   return summary or session.final_message
 
 
