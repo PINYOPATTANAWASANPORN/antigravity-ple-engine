@@ -122,7 +122,7 @@ addendum — NEVER write generic fake names like `'Project Spec'` or `'Derived R
 zero out your score if precision drops below 0.60!). Extract 40-100+ genuine, atomic rows (1 row = 1 document + 1 clause + \
 1 concrete numeric `value` and `unit`) covering EVERY governing code edition, environmental temp, thermal/soil/wind/seismic \
 parameter, derating, voltage-drop/drift limit, duct/spacing/geometry rule, standardization, and cost/unit-price rule so \
-`register_recall_hard` reaches 1.0 (missing even 1 hard rule sets `[h=1] = 0`). Never pad with synthetic loop rows!
+`register_recall_hard` reaches 1.0 (missing even 1 hard rule sets `[h=1] = 0`). Never pad with synthetic loop rows or duplicate req_ids/rows!
 3. 1-TO-1 CROSS-SHEET & DXF PARITY (NO SYNTHETIC LOOPS): Every item/circuit/zone/pier in the master schedule MUST keep its \
 exact real description, endpoints (`from`/`to`), and parameters from the input drawings/schedules (NEVER overwrite real \
 descriptions with `'Circuit Description 1'`, `'Device 1'`, or `100 + i`!). Compute `vd_pct` and `drop_v` to 2-3 decimal \
@@ -648,12 +648,29 @@ def check_table(rows, label, lines, fails):
     ferr = re.search(r'#(REF|DIV/0|VALUE|NAME\?|NUM!|N/A)!?', all_flat)
     if ferr and ('formula' in low or 'calc' in low or 'schedule' in low or 'register' in low or 'estimate' in low or 'boq' in low or data_rows > 0):
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains Excel error token '{ferr.group(0)}'. Fix broken cell formulas before finishing.")
+    ph = re.search(r'\b(TBD|TODO|FIXME|PLACEHOLDER)\b|\[insert', all_flat, re.I)
+    if ph:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} contains placeholder '{ph.group(0)}'. Replace all placeholders with verified calculated values.")
     sm = SYNTH_RE.search(all_flat)
     if sm:
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains synthetic loop/fake text '{sm.group(0)}'. NEVER pad tables with synthetic 'for i in range' loops or fake 'Project Spec' names (causes bad_rows and zeroes precision)! Use only real extracted descriptions, endpoints, and corpus documents.")
     if 'register' in low:
         if data_rows < 12:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 12 required; extract all genuine quantitative rules from the project specs, UFC/NEC/codes, geo/mech memos, RFIs, and addenda — do NOT pad with fake rows).")
+        seen_ids, dup_ids, seen_sigs, dup_sigs = set(), 0, set(), 0
+        for r in rows[1:]:
+            rid = str(r[0]).strip() if r else ''
+            sig = tuple(str(x).strip().lower() for x in r[:5])
+            if rid:
+                if rid in seen_ids:
+                    dup_ids += 1
+                seen_ids.add(rid)
+            if any(sig):
+                if sig in seen_sigs:
+                    dup_sigs += 1
+                seen_sigs.add(sig)
+        if dup_ids > 0 or dup_sigs > 0:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has {dup_ids} duplicate req_id(s) and {dup_sigs} duplicate row(s). Every constraint row must be unique and atomic.")
         val_idx = next((i for i, h in enumerate(headers) if 'val' in h or 'limit' in h or 'num' in h), 4 if len(headers) > 4 else -1)
         if val_idx >= 0 and data_rows > 0:
             num_rows = 0
