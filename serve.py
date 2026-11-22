@@ -132,6 +132,7 @@ sheet number (e.g. `E-621`), project name, and project number, plus all schedule
    - Enforce ALL hard constraints (equilibrium, capacity >= demand, derating, voltage drop/drift <= limit, spacing/geometry rules) so G=1;
    - DO NOT stop at the first feasible solution: run a second optimization pass (MILP / `scipy.optimize` / iterative downsizing) to minimize installed cost or maximize the design objective (O') while keeping 100% hard-constraint compliance;
    - For any `.ifc` or 3D spatial routing deliverable: run `ifcopenshell.validate` (zero EXPRESS violations, valid orthogonal `IfcDirection`/`ExtrudedDirection`), verify zero 3D AABB hard clashes against structure/other services, and verify full end-to-end connectivity;
+   - Write and run `verify_constraints.py` in {workdir} that reads back the actual generated deliverables (`.xlsx`/`.json`/`.ifc`/`.dxf`) and asserts EVERY hard constraint (G=1: capacity >= demand, D/C <= 1.0, voltage-drop/drift <= limit, equilibrium, units), printing `HARD_PASS=True`;
    - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file/IFC/DOCX/PDF outputs.
 When done, reply without calling a tool with a structured final summary listing: (a) exact deliverable file paths, (b) key calculated numerical results, (c) governing codes/documents and clauses with verbatim values, and (d) any superseded documents excluded."""
 
@@ -143,7 +144,7 @@ Run a thorough Python audit script via `bash` (and `read_file`) to independently
 3. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
 3. Verify `constraint_register.xlsx` cites ONLY real corpus documents (ZERO fake `'Project Spec'` or `'Derived Requirement N'` padding rows — precision < 0.60 zeroes the score!) and uses concrete numeric `value` and `unit` cells for all quantitative rules from the latest Revision/Addendum.
 4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.ifc` (run `ifcopenshell.validate`, check zero 3D hard clashes and full connectivity), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
-5. For design/optimization tasks, verify that an explicit optimization pass was run to improve the design objective (O') beyond a naive feasible baseline while preserving all hard constraints (G=1).
+5. Run `verify_constraints.py` (or your own independent Python check against the generated deliverables) via `bash` to confirm G=1 (`HARD_PASS=True`), and verify an explicit optimization pass improved O' beyond a naive baseline without breaking G=1.
 If ANY check fails, reply with a numbered list of specific, actionable gaps. Only if 100% verified, reply with the single word PASS."""
 
 
@@ -630,7 +631,7 @@ async def agent(session, messages, tools, until, final=False, mcp_state=None):
 
 
 AUTO_AUDIT_PY = r"""
-import ast, csv, glob, io, os, re, zipfile, xml.etree.ElementTree as ET
+import ast, csv, glob, io, os, pathlib, re, zipfile, xml.etree.ElementTree as ET
 from collections import Counter
 
 SKIP_DIRS = {'templates', 'references', 'project', 'vendor', 'procurement', 'drawings', 'library', '.git', '.venv', '__pycache__', 'tools'}
@@ -645,6 +646,9 @@ def check_table(rows, label, lines, fails):
     low = label.lower()
     headers = [str(h).strip().lower() for h in rows[0]] if rows else []
     all_flat = ' '.join(str(x) for r in rows[1:] for x in r)
+    nan_cells = [str(x).strip() for r in rows[1:] for x in r if str(x).strip().lower() in ('nan', 'inf', '-inf', '+inf', 'infinity', '-infinity')]
+    if nan_cells:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} contains invalid numeric value(s) {nan_cells[:3]}. Fix NaN/Inf calculations before finishing.")
     ferr = re.search(r'#(REF|DIV/0|VALUE|NAME\?|NUM!|N/A)!?', all_flat)
     if ferr and ('formula' in low or 'calc' in low or 'schedule' in low or 'register' in low or 'estimate' in low or 'boq' in low or data_rows > 0):
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains Excel error token '{ferr.group(0)}'. Fix broken cell formulas before finishing.")
@@ -671,6 +675,11 @@ def check_table(rows, label, lines, fails):
                 seen_sigs.add(sig)
         if dup_ids > 0 or dup_sigs > 0:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has {dup_ids} duplicate req_id(s) and {dup_sigs} duplicate row(s). Every constraint row must be unique and atomic.")
+        doc_idx = next((i for i, h in enumerate(headers) if 'doc' in h or 'source' in h or 'ref' in h), 1 if len(headers) > 1 else -1)
+        if doc_idx >= 0 and data_rows >= 12:
+            docs = {str(r[doc_idx]).strip().lower() for r in rows[1:] if doc_idx < len(r) and str(r[doc_idx]).strip()}
+            if len(docs) < 2:
+                fails.append(f"[AUTO-AUDIT FAIL] {label} cites only {len(docs)} distinct document(s) across {data_rows} rows. Extract rules across ALL corpus documents, codes, and addenda.")
         val_idx = next((i for i, h in enumerate(headers) if 'val' in h or 'limit' in h or 'num' in h), 4 if len(headers) > 4 else -1)
         if val_idx >= 0 and data_rows > 0:
             num_rows = 0
@@ -719,8 +728,15 @@ def inspect_dxf_bytes(data, label, lines, fails):
 def inspect_md_bytes(data, label, lines, fails):
     txt = data.decode('utf-8', 'ignore')
     lines.append(f"  MD [{label}]: {len(txt)} chars, tables={txt.count('|') // 3}")
-    if len(txt.strip()) < 1200 or '|' not in txt:
-        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars or lacks Markdown tables (must include comprehensive design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs for the judge).")
+    ph = re.search(r'\b(TBD|TODO|FIXME|PLACEHOLDER)\b|\[insert', txt, re.I)
+    if ph:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} contains placeholder '{ph.group(0)}'. Replace all placeholders with verified values.")
+    low = label.lower()
+    is_main_doc = any(k in low for k in ('basis', 'report', 'memo', 'response', 'reply', 'review', 'plan', 'study', 'spec', 'final'))
+    if is_main_doc and (len(txt.strip()) < 800 or '|' not in txt):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars or lacks Markdown tables (must include design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).")
+    elif len(txt.strip()) < 100:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars (empty or stub markdown).")
 
 def inspect_py_bytes(data, label, lines, fails):
     txt = data.decode('utf-8', 'ignore')
@@ -823,15 +839,18 @@ def inspect_ifc_bytes(data, label, lines, fails):
 
 def inspect_docx_bytes(data, label, lines, fails):
     try:
-        dz = zipfile.ZipFile(io.BytesIO(data))
-        doc_xml = dz.read('word/document.xml')
-        root = ET.fromstring(doc_xml)
-        w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
-        txt = ''.join(t.text or '' for t in root.findall(f'.//{w}t'))
-        tbls = len(root.findall(f'.//{w}tbl'))
+        with zipfile.ZipFile(io.BytesIO(data)) as dz:
+            doc_xml = dz.read('word/document.xml')
+            root = ET.fromstring(doc_xml)
+            w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+            txt = ''.join(t.text or '' for t in root.findall(f'.//{w}t'))
+            tbls = len(root.findall(f'.//{w}tbl'))
         lines.append(f"  DOCX [{label}]: {len(txt)} text chars, {tbls} tables")
         if len(txt.strip()) < 300:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has only {len(txt.strip())} text chars (blank or incomplete memo).")
+        ph = re.search(r'\b(TBD|TODO|FIXME|PLACEHOLDER)\b|\[insert', txt, re.I)
+        if ph:
+            fails.append(f"[AUTO-AUDIT FAIL] {label} contains placeholder '{ph.group(0)}'.")
     except Exception as e:
         fails.append(f"[AUTO-AUDIT FAIL] {label} is not a valid docx: {e}")
 
@@ -914,41 +933,41 @@ for rt in roots:
                 deliverable_count += 1
                 lines.append(f"ZIP {p} ({os.path.getsize(p)} bytes):")
                 try:
-                    z = zipfile.ZipFile(p)
-                    for zn in sorted(z.namelist()):
-                        zdata = z.read(zn)
-                        lines.append(f"  member {zn}: {len(zdata)} bytes")
-                        if zn.lower().endswith('.xlsx'):
-                            inspect_xlsx_bytes(zdata, f"{fn}/{zn}", lines, fails)
-                        elif zn.lower().endswith('.csv'):
-                            inspect_csv_bytes(zdata, f"{fn}/{zn}", lines, fails)
-                        elif zn.lower().endswith('.dxf'):
-                            inspect_dxf_bytes(zdata, f"{fn}/{zn}", lines, fails)
-                        elif zn.lower().endswith('.md'):
-                            inspect_md_bytes(zdata, f"{fn}/{zn}", lines, fails)
-                        elif zn.lower().endswith('.pdf'):
-                            inspect_pdf_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                    with zipfile.ZipFile(p) as z:
+                        for zn in sorted(z.namelist()):
+                            zdata = z.read(zn)
+                            lines.append(f"  member {zn}: {len(zdata)} bytes")
+                            if zn.lower().endswith('.xlsx'):
+                                inspect_xlsx_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.csv'):
+                                inspect_csv_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.dxf'):
+                                inspect_dxf_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.md'):
+                                inspect_md_bytes(zdata, f"{fn}/{zn}", lines, fails)
+                            elif zn.lower().endswith('.pdf'):
+                                inspect_pdf_bytes(zdata, f"{fn}/{zn}", lines, fails)
                 except Exception as e:
                     fails.append(f"[AUTO-AUDIT FAIL] Could not read zip {p}: {e}")
             elif any(k in p.lower() for k in ('output', '/submission/', '/out/', '/deliverable', '/result')) or dirpath == '.':
                 if low.endswith(('.xlsx', '.csv', '.dxf', '.ifc', '.docx', '.pdf')) or (low.endswith('.md') and low not in {'task.md', 'instruction.md', 'readme.md'}) or (low.endswith('.txt') and low not in {'requirements.txt', 'task.txt', 'prompt.txt'}):
                     deliverable_count += 1
                 if low.endswith('.xlsx'):
-                    inspect_xlsx_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_xlsx_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.csv'):
-                    inspect_csv_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_csv_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.dxf'):
-                    inspect_dxf_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_dxf_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.md') and low not in {'task.md', 'instruction.md', 'readme.md'}:
-                    inspect_md_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_md_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.ifc'):
-                    inspect_ifc_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_ifc_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.docx') and ('output' in p.lower() or dirpath == '.'):
-                    inspect_docx_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_docx_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low.endswith('.pdf') and ('output' in p.lower() or '/submission/' in p.lower()):
-                    inspect_pdf_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_pdf_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
                 elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
-                    inspect_py_bytes(open(p, 'rb').read(), fn, lines, fails)
+                    inspect_py_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
 
 if deliverable_count == 0:
     fails.append("[AUTO-AUDIT FAIL] No deliverable output files found in workdir/output/submission. Write the required deliverable files before finishing.")
