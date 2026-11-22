@@ -115,7 +115,7 @@ access (bash starts in {workdir}). Use the plan below, and always verify exact s
 MANDATORY ENGINEERING RULES:
 1. MCP APPS & ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: If MCP servers are present, use `mcp_search` and `mcp_call` to read/update project apps (email, spreadsheets, docs, CAD) as required. Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
 Addendum / RFI parameter when documents conflict (never use a superseded Rev value), and document the conflict resolution \
-with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge.
+with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge. Write extracted corpus constants/units to `facts.json` or `design_basis.md` early so nothing is lost if long tool outputs are trimmed.
 2. HIGH-PRECISION & HIGH-RECALL CONSTRAINT REGISTER (PRECISION >= 0.60, TARGET 40-100+ REAL ROWS): In `constraint_register.xlsx`, \
 every row MUST cite an actual document from the project corpus (exact spec, UFC, NFPA/NEC, EDS, geo/mech memo, RFI, \
 addendum — NEVER write generic fake names like `'Project Spec'` or `'Derived Requirement N'`, which count as bad_rows and \
@@ -771,6 +771,17 @@ def inspect_ifc_bytes(data, label, lines, fails):
                 "        for t2, n2, b in struct:\n"
                 "            if (a[0]+eps < b[3]-eps and a[3]-eps > b[0]+eps and a[1]+eps < b[4]-eps and a[4]-eps > b[1]+eps and a[2]+eps < b[5]-eps and a[5]-eps > b[2]+eps):\n"
                 "                clashes.append(f'{t1}({n1}) x {t2}({n2})')\n"
+                "    meps = [b for b in mep if 'Segment' in b[0]]\n"
+                "    eps_m = 0.015\n"
+                "    for i in range(len(meps)):\n"
+                "        t1, n1, a = meps[i]\n"
+                "        for j in range(i + 1, len(meps)):\n"
+                "            t2, n2, b = meps[j]\n"
+                "            ox = min(a[3], b[3]) - max(a[0], b[0]) - 2 * eps_m\n"
+                "            oy = min(a[4], b[4]) - max(a[1], b[1]) - 2 * eps_m\n"
+                "            oz = min(a[5], b[5]) - max(a[2], b[2]) - 2 * eps_m\n"
+                "            if ox > 0 and oy > 0 and oz > 0 and (ox * oy * oz) > 5e-5:\n"
+                "                clashes.append(f'{t1}({n1}) x {t2}({n2})')\n"
                 "    if clashes:\n"
                 "        print(json.dumps({'kind': 'clash', 'count': len(clashes), 'first': clashes[0]}))\n"
                 "        sys.exit(2)\n"
@@ -952,17 +963,42 @@ SPARSITY_CIRCUITS = {
 }
 
 
+PHYSICS_CIRCUITS = [
+    (
+        ("seismic", "diaphragm", "wind load", "shear", "drift", "footing", "settlement", "shoring", "deck", "moment", "asce", "aci", "aisc"),
+        "[Structural/Geotech Circuit] Verify governing load combinations (LRFD/ASD), capacity >= demand (D/C <= 1.0), SI/Imperial unit consistency, and static equilibrium.",
+    ),
+    (
+        ("cable", "ampacity", "voltage drop", "conveyance", "breaker", "short circuit", "nec", "transformer", "backfeed", "busway"),
+        "[Electrical/Power Circuit] Verify ampacity derating (ambient/grouping/soil), voltage-drop % limits, fault/coordination margins, and exact phase/conductor sizing.",
+    ),
+    (
+        ("cooling", "heat rejection", "chilled water", "flush", "flow rate", "head loss", "spillway", "hydraulic", "npsha", "life-cycle cost"),
+        "[Thermal/Hydraulics Circuit] Verify mass/energy conservation, Darcy-Weisbach head loss, pump/HX duty, and NPV/LCC discount-rate consistency.",
+    ),
+    (
+        ("specification", "division ", "eor", "revision", "addendum", "rfi", "memo", "witness test", "permit"),
+        "[Code & Spec Governance Circuit] Cross-check every RFI/addendum/condition against latest revision precedence; cite exact document IDs, dates, and clause numbers.",
+    ),
+]
+
+
 async def detect_circuits(session):
-  """Activates sparse domain engineering circuits based on container file types."""
+  """Activates sparse domain engineering circuits from file types and physics keywords."""
+  active = []
   try:
     res = await session.exec(f"python3 -c {json.dumps(CIRCUIT_SCAN_PY)}")
     exts = {e.strip() for e in str(res.get("output") or "").split(",") if e.strip()}
-    active = [msg for ext, msg in SPARSITY_CIRCUITS.items() if ext in exts]
-    if not active:
-      return ""
-    return "## Active Engineering Circuits (VEB Sparse Activation)\n" + "\n".join(f"- {a}" for a in active)
+    active.extend(msg for ext, msg in SPARSITY_CIRCUITS.items() if ext in exts)
   except Exception:  # pylint: disable=broad-exception-caught
+    pass
+  low_inst = (getattr(session, "instruction", "") or "").lower()
+  for kws, msg in PHYSICS_CIRCUITS:
+    if any(k in low_inst for k in kws):
+      active.append(msg)
+  if not active:
     return ""
+  return "## Active Engineering Circuits (VEB Sparse Activation)\n" + "\n".join(f"- {a}" for a in active)
 
 
 async def auto_audit(session):
