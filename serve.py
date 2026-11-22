@@ -134,7 +134,7 @@ sheet number (e.g. `E-621`), project name, and project number, plus all schedule
    - For any `.ifc` or 3D spatial routing deliverable: run `ifcopenshell.validate` (zero EXPRESS violations, valid orthogonal `IfcDirection`/`ExtrudedDirection`), verify zero 3D AABB hard clashes against structure/other services, and verify full end-to-end connectivity;
    - Write and run `verify_constraints.py` in {workdir} that reads back the actual generated deliverables (`.xlsx`/`.json`/`.ifc`/`.dxf`) and asserts EVERY hard constraint (G=1: capacity >= demand, D/C <= 1.0, voltage-drop/drift <= limit, equilibrium, units), printing `HARD_PASS=True`;
    - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file/IFC/DOCX/PDF outputs.
-When done, reply without calling a tool with a structured final summary listing: (a) exact deliverable file paths, (b) key calculated numerical results, (c) governing codes/documents and clauses with verbatim values, and (d) any superseded documents excluded."""
+When done, reply without calling a tool with a thorough, self-contained engineering summary (since graders for memo/review tasks also grade the final reply directly) listing: (a) exact deliverable file paths, (b) key calculated numerical results, (c) ALL governing codes/documents, conditions, dates, and clauses with verbatim values, and (d) any superseded documents excluded."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
 receive the task, plan, worker summary, and the Deterministic Container Audit. Do NOT create or modify any file.
@@ -920,13 +920,13 @@ def inspect_csv_bytes(data, label, lines, fails):
     check_table(rows, label, lines, fails)
 
 lines, fails, deliverable_count = [], [], 0
-roots = ['.'] + ([ '/filesystem' ] if os.path.exists('/filesystem') else [])
+roots = ['.'] + [r for r in ('/filesystem', '/app/output', '/app/files') if os.path.exists(r)]
 seen = set()
 for rt in roots:
     for dirpath, dirnames, filenames in os.walk(rt):
         dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS]
         for fn in sorted(filenames):
-            p = os.path.abspath(os.path.join(dirpath, fn))
+            p = os.path.realpath(os.path.join(dirpath, fn))
             if p in seen:
                 continue
             seen.add(p)
@@ -983,7 +983,7 @@ if fails:
 CIRCUIT_SCAN_PY = r"""
 import os
 exts = set()
-for rt in ['.'] + (['/filesystem'] if os.path.exists('/filesystem') else []):
+for rt in ['.'] + [r for r in ('/filesystem', '/app/output', '/app/files') if os.path.exists(r)]:
     for dp, dns, fns in os.walk(rt):
         dns[:] = [d for d in dns if d.lower() not in {'.git', '.venv', '__pycache__'}]
         for fn in fns:
