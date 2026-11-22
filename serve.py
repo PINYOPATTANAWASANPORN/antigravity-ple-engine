@@ -101,6 +101,7 @@ MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
    - Layers/entities of any `.dxf`/`.ifc` files.
 4. Output a Corpus-Grounded Engineering Execution Plan containing:
    - DELIVERABLES: Exact output paths, filenames, formats, and exact required sheet names / column headers / CAD layers.
+   - CORPUS COVERAGE MATRIX (VEB Connectome Provenance): List EVERY source document in {workdir}/input and verify every numbered Condition/RFI/Addendum is mapped to a deliverable or calculation.
    - CORPUS FACTS, REVISION PRECEDENCE & UNIT LEDGER: Read EVERY page of EVERY corpus PDF/RFI/addendum/drawing note/email. Check \
 revision numbers/dates: latest Revisions, Addenda, RFIs, and field memos ALWAYS supersede older base documents (e.g. Rev 3 \
 supersedes Rev 2 — explicitly list both superseded and governing values!). Extract 25-60+ distinct quantitative rules with \
@@ -138,7 +139,8 @@ VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux
 receive the task, plan, worker summary, and the Deterministic Container Audit. Do NOT create or modify any file.
 Run a thorough Python audit script via `bash` (and `read_file`) to independently verify EVERY deliverable:
 1. If the Deterministic Container Audit shows ANY `[AUTO-AUDIT FAIL]`, you MUST reject and list every failure.
-2. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
+2. Verify Corpus Coverage: confirm NO source document, addendum, or numbered condition from {workdir} was omitted or left unaddressed.
+3. Open every `.xlsx` and `.csv`: verify 1-to-1 item/row parity across all schedules, cost ledgers, and calculation tabs (zero missing circuits/piers/zones), finite positive cost, equilibrium, capacity >= demand, and drift/voltage-drop within limits.
 3. Verify `constraint_register.xlsx` cites ONLY real corpus documents (ZERO fake `'Project Spec'` or `'Derived Requirement N'` padding rows — precision < 0.60 zeroes the score!) and uses concrete numeric `value` and `unit` cells for all quantitative rules from the latest Revision/Addendum.
 4. Open every `.dxf` (verify required layers, Title Block naming the exact sheet ID and project name, and 1-to-1 schedule rows), `.ifc` (run `ifcopenshell.validate`, check zero 3D hard clashes and full connectivity), `.pdf` (> 1000 chars real calculations), and `.md` (contains Markdown tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).
 5. For design/optimization tasks, verify that an explicit optimization pass was run to improve the design objective (O') beyond a naive feasible baseline while preserving all hard constraints (G=1).
@@ -738,13 +740,47 @@ def inspect_ifc_bytes(data, label, lines, fails):
                 "ifcopenshell.validate.validate(m, vl)\n"
                 "errs = getattr(vl, 'statements', []) or []\n"
                 "if errs:\n"
-                "    print(json.dumps({'count': len(errs), 'first': str(errs[0].get('message', errs[0]))[:300]}))\n"
+                "    print(json.dumps({'kind': 'express', 'count': len(errs), 'first': str(errs[0].get('message', errs[0]))[:300]}))\n"
                 "    sys.exit(2)\n"
+                "try:\n"
+                "    import ifcopenshell.geom\n"
+                "    settings = ifcopenshell.geom.settings()\n"
+                "    bad_geom, boxes = [], []\n"
+                "    for prod in m.by_type('IfcProduct'):\n"
+                "        if not getattr(prod, 'Representation', None):\n"
+                "            continue\n"
+                "        try:\n"
+                "            sh = ifcopenshell.geom.create_shape(settings, prod)\n"
+                "            verts = sh.geometry.verts\n"
+                "            if not verts or len(verts) < 9:\n"
+                "                bad_geom.append(str(prod.is_a()) + ':' + str(getattr(prod, 'Name', '') or ''))\n"
+                "                continue\n"
+                "            xs, ys, zs = verts[0::3], verts[1::3], verts[2::3]\n"
+                "            boxes.append((prod.is_a(), getattr(prod, 'Name', '') or '', (min(xs), min(ys), min(zs), max(xs), max(ys), max(zs))))\n"
+                "        except Exception as ge:\n"
+                "            bad_geom.append(str(prod.is_a()) + ':' + str(ge)[:80])\n"
+                "    if bad_geom:\n"
+                "        print(json.dumps({'kind': 'tessellation', 'count': len(bad_geom), 'first': bad_geom[0]}))\n"
+                "        sys.exit(2)\n"
+                "    # Check hard 3D AABB overlaps between MEP distribution elements and structural/building elements (5mm inset)\n"
+                "    eps = 0.005\n"
+                "    mep = [b for b in boxes if 'Distribution' in b[0] or 'Flow' in b[0]]\n"
+                "    struct = [b for b in boxes if b[0] in ('IfcColumn', 'IfcBeam', 'IfcSlab', 'IfcWall', 'IfcWallStandardCase', 'IfcFooting')]\n"
+                "    clashes = []\n"
+                "    for t1, n1, a in mep:\n"
+                "        for t2, n2, b in struct:\n"
+                "            if (a[0]+eps < b[3]-eps and a[3]-eps > b[0]+eps and a[1]+eps < b[4]-eps and a[4]-eps > b[1]+eps and a[2]+eps < b[5]-eps and a[5]-eps > b[2]+eps):\n"
+                "                clashes.append(f'{t1}({n1}) x {t2}({n2})')\n"
+                "    if clashes:\n"
+                "        print(json.dumps({'kind': 'clash', 'count': len(clashes), 'first': clashes[0]}))\n"
+                "        sys.exit(2)\n"
+                "except ImportError:\n"
+                "    pass\n"
             )
-            proc = subprocess.run([sys.executable, '-c', sub_code, tpath], capture_output=True, text=True, timeout=30)
+            proc = subprocess.run([sys.executable, '-c', sub_code, tpath], capture_output=True, text=True, timeout=45)
             if proc.returncode == 2:
                 info = proc.stdout.strip()
-                fails.append(f"[AUTO-AUDIT FAIL] {label} failed IFC EXPRESS/schema validation: {info}")
+                fails.append(f"[AUTO-AUDIT FAIL] {label} failed IFC EXPRESS/geometry/clash check: {info}")
             elif proc.returncode != 0:
                 sig_note = f"signal {-proc.returncode}" if proc.returncode < 0 else f"exit {proc.returncode}"
                 err_tail = (proc.stderr or proc.stdout or '').strip()[:200]
