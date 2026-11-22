@@ -971,8 +971,12 @@ for rt in roots:
                 elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
                     inspect_py_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
 
+has_apps_data = os.path.exists('/app/tools/.apps_data')
 if deliverable_count == 0:
-    fails.append("[AUTO-AUDIT FAIL] No deliverable output files found in workdir/output/submission. Write the required deliverable files before finishing.")
+    if not has_apps_data:
+        fails.append("[AUTO-AUDIT FAIL] No deliverable output files found in workdir/output/submission. Write the required deliverable files before finishing.")
+    else:
+        lines.append("  INFO: 0 local deliverable files; verify MCP Apps (.apps_data) and final_message completeness.")
 print('\n'.join(lines[:80]))
 if fails:
     print('\n--- AUTO-AUDIT FAILURES ---')
