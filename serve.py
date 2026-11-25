@@ -28,6 +28,7 @@ not to modify any files.
 """
 
 import asyncio
+import base64
 import json
 import os
 import pathlib
@@ -820,6 +821,59 @@ def inspect_ifc_bytes(data, label, lines, fails):
                 "    if clashes:\n"
                 "        print(json.dumps({'kind': 'clash', 'count': len(clashes), 'first': clashes[0]}))\n"
                 "        sys.exit(2)\n"
+                "    gfa_errs = []\n"
+                "    for ent in list(m.by_type('IfcBuilding')) + list(m.by_type('IfcSpace')) + list(m.by_type('IfcBuildingStorey')):\n"
+                "        decl = None\n"
+                "        for rel in getattr(ent, 'IsDefinedBy', []) or []:\n"
+                "            pdef = getattr(rel, 'RelatingPropertyDefinition', None)\n"
+                "            if not pdef:\n"
+                "                continue\n"
+                "            for prop in getattr(pdef, 'HasProperties', []) or []:\n"
+                "                pn = (getattr(prop, 'Name', '') or '').lower().replace('_', '').replace(' ', '')\n"
+                "                if 'grossfloorarea' in pn or pn == 'gfa':\n"
+                "                    nv = getattr(prop, 'NominalValue', None)\n"
+                "                    val = getattr(nv, 'wrappedValue', nv)\n"
+                "                    if isinstance(val, (int, float)) and val > 0:\n"
+                "                        decl = float(val)\n"
+                "            for qty in getattr(pdef, 'Quantities', []) or []:\n"
+                "                qn = (getattr(qty, 'Name', '') or '').lower().replace('_', '').replace(' ', '')\n"
+                "                if 'grossfloorarea' in qn or qn == 'gfa':\n"
+                "                    val = getattr(qty, 'AreaValue', None)\n"
+                "                    if isinstance(val, (int, float)) and val > 0:\n"
+                "                        decl = float(val)\n"
+                "        if decl is None:\n"
+                "            continue\n"
+                "        def _collect_prods(node):\n"
+                "            out = []\n"
+                "            for r in getattr(node, 'ContainsElements', []) or []:\n"
+                "                out.extend(getattr(r, 'RelatedElements', []) or [])\n"
+                "            for r in getattr(node, 'IsDecomposedBy', []) or []:\n"
+                "                for ch in getattr(r, 'RelatedObjects', []) or []:\n"
+                "                    if ch.is_a('IfcSpace') and getattr(ch, 'Representation', None):\n"
+                "                        out.append(ch)\n"
+                "                    out.extend(_collect_prods(ch))\n"
+                "            return out\n"
+                "        sub_prods = _collect_prods(ent)\n"
+                "        if getattr(ent, 'Representation', None):\n"
+                "            sub_prods.append(ent)\n"
+                "        slabs = [x for x in sub_prods if x.is_a('IfcSlab') and getattr(x, 'Representation', None)]\n"
+                "        spaces = [x for x in sub_prods if x.is_a('IfcSpace') and getattr(x, 'Representation', None)]\n"
+                "        targets = slabs or spaces or [x for x in sub_prods if getattr(x, 'Representation', None)]\n"
+                "        meas = 0.0\n"
+                "        for tg in targets:\n"
+                "            try:\n"
+                "                sh = ifcopenshell.geom.create_shape(settings, tg)\n"
+                "                vs = sh.geometry.verts\n"
+                "                if vs and len(vs) >= 9:\n"
+                "                    xs, ys = vs[0::3], vs[1::3]\n"
+                "                    meas += max(0.0, (max(xs) - min(xs)) * (max(ys) - min(ys)))\n"
+                "            except Exception:\n"
+                "                pass\n"
+                "        if meas > 0 and abs(decl - meas) / decl > 0.15:\n"
+                "            gfa_errs.append({'item': getattr(ent, 'Name', '') or ent.is_a(), 'declared': round(decl, 1), 'measured': round(meas, 1)})\n"
+                "    if gfa_errs:\n"
+                "        print(json.dumps({'kind': 'gfa_mismatch', 'count': len(gfa_errs), 'first': gfa_errs[0]}))\n"
+                "        sys.exit(2)\n"
                 "except ImportError:\n"
                 "    pass\n"
             )
@@ -975,6 +1029,24 @@ for rt in roots:
                 elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
                     inspect_py_bytes(pathlib.Path(p).read_bytes(), fn, lines, fails)
 
+expected_paths = globals().get('EXPECTED_PATHS', [])
+for ep in expected_paths:
+    if not (os.path.exists(ep) and os.path.getsize(ep) > 0):
+        base = os.path.basename(ep)
+        strays = []
+        for rt in ['.'] + [r for r in ('/filesystem', '/app/output', '/app/files', '/app') if os.path.exists(r)]:
+            for dp, dns, fns in os.walk(rt):
+                dns[:] = [d for d in dns if d.lower() not in SKIP_DIRS]
+                if base in fns:
+                    cand = os.path.realpath(os.path.join(dp, base))
+                    if cand != os.path.realpath(ep) and cand not in strays:
+                        strays.append(cand)
+        hint = f" (found stray copy at {strays[0]} -- copy/move it to {ep}!)" if strays else ""
+        fails.append(f"[AUTO-AUDIT FAIL] Required deliverable missing at exact path '{ep}'{hint}")
+    else:
+        deliverable_count += 1
+        lines.append(f"  EXACT PATH OK: {ep} ({os.path.getsize(ep)} bytes)")
+
 has_apps_data = os.path.exists('/app/tools/.apps_data')
 if deliverable_count == 0:
     if not has_apps_data:
@@ -1029,11 +1101,41 @@ PHYSICS_CIRCUITS = [
 ]
 
 
+def _py_b64_cmd(code: str) -> str:
+  """Encodes Python source in base64 so POSIX shells never mangle newlines or quotes."""
+  b64 = base64.b64encode(code.encode("utf-8")).decode("ascii")
+  return f"python3 -c \"import base64; exec(base64.b64decode('{b64}').decode())\""
+
+
+def extract_expected_paths(instruction: str) -> list[str]:
+  """Extracts explicit deliverable output paths from a task instruction."""
+  if not instruction:
+    return []
+  workdir = None
+  m_wd = re.search(r"working\s+in\s+`?(/[A-Za-z0-9_./-]+)`?", instruction, re.I)
+  if m_wd:
+    workdir = m_wd.group(1).rstrip("/.")
+  out = []
+  skip_names = {"example.ifc", "ifc_contract.md", "readme.md", "instruction.md"}
+  for m in re.finditer(r"`((?:output/|\./)?(?:submission\.zip|model\.ifc|solution\.py))`", instruction):
+    rel = m.group(1).lstrip("./")
+    cand = f"{workdir}/{rel}" if (workdir and not m.group(1).startswith("/")) else rel
+    if cand not in out:
+      out.append(cand)
+  for m in re.finditer(r"`?(/(?:app|filesystem|workspace|output)[A-Za-z0-9_./-]*(?:submission\.zip|model\.ifc|solution\.py))`?", instruction):
+    cand = m.group(1).rstrip(".")
+    if os.path.basename(cand).lower() in skip_names or "template" in cand.lower():
+      continue
+    if cand not in out:
+      out.append(cand)
+  return out
+
+
 async def detect_circuits(session):
   """Activates sparse domain engineering circuits from file types and physics keywords."""
   active = []
   try:
-    res = await session.exec(f"python3 -c {json.dumps(CIRCUIT_SCAN_PY)}")
+    res = await session.exec(_py_b64_cmd(CIRCUIT_SCAN_PY))
     exts = {e.strip() for e in str(res.get("output") or "").split(",") if e.strip()}
     active.extend(msg for ext, msg in SPARSITY_CIRCUITS.items() if ext in exts)
   except Exception:  # pylint: disable=broad-exception-caught
@@ -1050,7 +1152,9 @@ async def detect_circuits(session):
 async def auto_audit(session):
   """Runs a deterministic Python inspection of deliverables in the container."""
   try:
-    res = await session.exec(f"python3 -c {json.dumps(AUTO_AUDIT_PY)}")
+    expected = extract_expected_paths(getattr(session, "instruction", "") or "")
+    code = f"EXPECTED_PATHS = {json.dumps(expected)}\n" + AUTO_AUDIT_PY
+    res = await session.exec(_py_b64_cmd(code))
     out = str(res.get("output") or "")
     return out[:8000], "[AUTO-AUDIT FAIL]" in out
   except Exception as exc:  # pylint: disable=broad-exception-caught
