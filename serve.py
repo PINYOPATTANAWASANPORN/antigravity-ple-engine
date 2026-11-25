@@ -93,7 +93,7 @@ client = openai.AsyncOpenAI(max_retries=5, timeout=1800)
 
 PLANNER = """You are the Principal Physical-Engineering Planner in a Linux container with no internet access (bash starts in {workdir}). \
 Do NOT create or modify any deliverable files.
-MANDATORY DISCOVERY PROTOCOL (run via bash before planning):
+MANDATORY DISCOVERY PROTOCOL (run via bash before planning — BATCH INTO 1-2 PYTHON SCRIPTS, DO NOT read files one-by-one):
 1. Inventory ALL files in {workdir} and any input/mounted directories (e.g. `find . -maxdepth 4` and check `/filesystem` if present).
 2. If MCP servers are listed in the task context, use `mcp_search` and `mcp_call` to inspect all project apps (email, documents, spreadsheets, CAD).
 3. Write and run a quick Python inspection script to dump:
@@ -135,6 +135,7 @@ sheet number (e.g. `E-621`), project name, and project number, plus all schedule
    - For any `.ifc` or 3D spatial routing deliverable: run `ifcopenshell.validate` (zero EXPRESS violations, valid orthogonal `IfcDirection`/`ExtrudedDirection`), verify zero 3D AABB hard clashes against structure/other services, and verify full end-to-end connectivity;
    - Write and run `verify_constraints.py` in {workdir} that reads back the actual generated deliverables (`.xlsx`/`.json`/`.ifc`/`.dxf`) and asserts EVERY hard constraint (G=1: capacity >= demand, D/C <= 1.0, voltage-drop/drift <= limit, equilibrium, units), printing `HARD_PASS=True`;
    - Assert zero `NaN`/`Inf`/empty required sheets, realistic physical magnitudes (e.g. deflection in inches, not 10^5 in), and valid zip/file/IFC/DOCX/PDF outputs.
+5. TOKEN THRIFT & BATCHED EXECUTION (TARGET <= 20-25 TOOL CALLS): Consolidate your work into 3 batched Python scripts via `bash` rather than issuing dozens of single-file calls: (a) 1 script to parse/extract remaining corpus data into `facts.json`, (b) 1 complete solver & deliverable generator script (`solve_task.py`) that computes, optimizes O', and writes all required outputs, and (c) `verify_constraints.py` that reads back the deliverables, asserts every hard constraint, and prints `HARD_PASS=True`.
 When done, reply without calling a tool with a thorough, self-contained engineering summary (since graders for memo/review tasks also grade the final reply directly) listing: (a) exact deliverable file paths, (b) key calculated numerical results, (c) ALL governing codes/documents, conditions, dates, and clauses with verbatim values, and (d) any superseded documents excluded."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
@@ -504,7 +505,7 @@ def conversation(system, session, prompt):
   ]
 
 
-async def agent(session, messages, tools, until, final=False, mcp_state=None):
+async def agent(session, messages, tools, until, final=False, mcp_state=None, effort=None):
   """Runs the tool-calling loop on `messages` until the model answers.
 
   Prompts the model to wrap up immediately once fewer than `until` seconds
@@ -551,7 +552,7 @@ async def agent(session, messages, tools, until, final=False, mcp_state=None):
       if os.environ.get("REASONING_EFFORT"):
         kwargs["reasoning_effort"] = os.environ["REASONING_EFFORT"]
       elif "claude" not in MODEL.lower():
-        kwargs["reasoning_effort"] = EFFORT
+        kwargs["reasoning_effort"] = effort or EFFORT
       reply = await asyncio.wait_for(
           client.chat.completions.create(**kwargs),
           timeout,
@@ -759,6 +760,14 @@ def inspect_ifc_bytes(data, label, lines, fails):
     if 'ISO-10303-21;' not in txt[:500] or ents < 10:
         fails.append(f"[AUTO-AUDIT FAIL] {label} is missing valid ISO-10303-21 header or has only {ents} IFC entities.")
         return
+    defined_ids = set(re.findall(r'^\s*#(\d+)\s*=', txt, re.M))
+    body_no_lhs = re.sub(r'^\s*#\d+\s*=', '', txt, flags=re.M)
+    body_no_str = re.sub(r"'[^']*'", "''", body_no_lhs)
+    ref_ids = set(re.findall(r'#(\d+)\b', body_no_str))
+    dangling = sorted(ref_ids - defined_ids, key=int)
+    if dangling:
+        fails.append(f"[AUTO-AUDIT FAIL] {label} has {len(dangling)} dangling STEP entity references (e.g. #{dangling[0]}) which will crash the IFC parser (signal 11).")
+        return
     try:
         import subprocess, sys, tempfile
         with tempfile.NamedTemporaryFile(suffix='.ifc', delete=False) as tf:
@@ -913,12 +922,21 @@ for _rt in ['.'] + [r for r in ('/filesystem', '/app/files') if os.path.exists(r
     for _dp, _dns, _fns in os.walk(_rt):
         _dns[:] = [d for d in _dns if d.lower() not in {'.git', '.venv', '__pycache__', 'output', 'submission', 'out'}]
         for _fn in _fns:
-            if _fn.lower().endswith('.docx'):
-                _p = os.path.join(_dp, _fn)
-                if any(k in _p.lower() for k in ('/output/', '/submission/', '/out/')):
-                    continue
+            _low_fn = _fn.lower()
+            _p = os.path.join(_dp, _fn)
+            if any(k in _p.lower() for k in ('/output/', '/submission/', '/out/')):
+                continue
+            if _low_fn.endswith('.docx'):
                 try:
                     _t, _ = _docx_text_len(pathlib.Path(_p).read_bytes())
+                    _k = _sec_key(_fn)
+                    if len(_t) > REF_DOCX_CHARS.get(_k, 0):
+                        REF_DOCX_CHARS[_k] = len(_t)
+                except Exception:
+                    pass
+            elif _low_fn.endswith(('.sec', '.txt', '.md')) and re.search(r'\d{2}[\s_-]?\d{2}[\s_-]?\d{2}', _fn):
+                try:
+                    _t = pathlib.Path(_p).read_text(errors='ignore')
                     _k = _sec_key(_fn)
                     if len(_t) > REF_DOCX_CHARS.get(_k, 0):
                         REF_DOCX_CHARS[_k] = len(_t)
@@ -1077,6 +1095,30 @@ for ep in expected_paths:
     else:
         deliverable_count += 1
         lines.append(f"  EXACT PATH OK: {ep} ({os.path.getsize(ep)} bytes)")
+
+if deliverable_count > 0 and not fails:
+    import subprocess, sys
+    vc_candidates = []
+    for _cand_dir in ['.'] + [os.path.dirname(ep) for ep in expected_paths if os.path.dirname(ep)] + [os.path.dirname(os.path.dirname(ep)) for ep in expected_paths if os.path.dirname(ep)]:
+        _vp = os.path.join(_cand_dir, 'verify_constraints.py')
+        if os.path.exists(_vp) and os.path.realpath(_vp) not in vc_candidates:
+            vc_candidates.append(os.path.realpath(_vp))
+    for _rt in ('/filesystem', '/app'):
+        if os.path.exists(_rt) and not vc_candidates:
+            for _dp, _dns, _fns in os.walk(_rt):
+                if 'verify_constraints.py' in _fns:
+                    vc_candidates.append(os.path.realpath(os.path.join(_dp, 'verify_constraints.py')))
+                    break
+    if vc_candidates:
+        try:
+            _vproc = subprocess.run([sys.executable, vc_candidates[0]], cwd=os.path.dirname(vc_candidates[0]) or '.', capture_output=True, text=True, timeout=30)
+            _vout = (_vproc.stdout or '') + '\n' + (_vproc.stderr or '')
+            if _vproc.returncode == 0 and 'HARD_PASS=True' in _vout:
+                lines.append("  VERIFY_CONSTRAINTS: HARD_PASS=True")
+            else:
+                fails.append(f"[AUTO-AUDIT FAIL] verify_constraints.py failed (rc={_vproc.returncode}) or did not print HARD_PASS=True: {_vout.strip()[:300]}")
+        except Exception as _ve:
+            fails.append(f"[AUTO-AUDIT FAIL] verify_constraints.py execution error: {_ve}")
 
 has_apps_data = os.path.exists('/app/tools/.apps_data')
 if deliverable_count == 0:
@@ -1244,6 +1286,7 @@ async def solve(session):
         planner_tools,
         until(1 - PLAN_SHARE),
         mcp_state=mcp_state,
+        effort="high",
     )
     await session.log(f"plan: {plan[:1000]}")
     work = conversation(WORKER, session, f"{task_ctx}\n\n## Plan\n{plan}")
@@ -1254,6 +1297,7 @@ async def solve(session):
         until(CHECK_SHARE),
         final=True,
         mcp_state=mcp_state,
+        effort="medium",
     )
     for _ in range(MAX_FIX_ROUNDS):
       if not time_for(until(CHECK_SHARE / 2)):
@@ -1262,39 +1306,38 @@ async def solve(session):
       await session.log(
           f"auto_audit (failed={audit_failed}): {audit_text[:1000]}"
       )
-      mcp_audit_note = (
-          "\n\n## MCP Apps Audit Requirement\n"
-          "MCP servers are active. Use `mcp_search`/`mcp_call` to verify that all required"
-          " emails, memos, documents, or spreadsheets in project apps were actually created,"
-          " updated, or saved (not only local files), and that the engineer's final summary"
-          " includes verbatim corpus citations, dates, and numbers."
-      ) if has_mcp else ""
-      review = (
-          f"## Task\n{task_ctx}\n\n## Plan\n{plan}\n\n## The engineer's"
-          f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}{mcp_audit_note}"
-      )
-      verdict = await agent(
-          session,
-          conversation(VERIFIER, session, review),
-          planner_tools,
-          until(CHECK_SHARE / 2),
-          mcp_state=mcp_state,
-      )
-      await session.log(f"verifier: {verdict[:1000]}")
-      # Only accept an explicit PASS verdict when deterministic auto_audit also passed.
-      cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
-      if (cleaned_verdict == "PASS" and not audit_failed) or not time_for(
-          WRAP_UP_SEC
-      ):
+      if not audit_failed and "VERIFY_CONSTRAINTS: HARD_PASS=True" in audit_text and not has_mcp:
+        await session.log("fast_pass: auto_audit + verify_constraints HARD_PASS=True")
         break
-      gaps_text = verdict.strip()
       if audit_failed:
-        gaps_text = (
-            f"Deterministic container audit found critical failures:\n{audit_text}\n\n"
-            f"Reviewer notes:\n{gaps_text}"
+        gaps_text = f"Deterministic container audit found critical failures:\n{audit_text}"
+      else:
+        mcp_audit_note = (
+            "\n\n## MCP Apps Audit Requirement\n"
+            "MCP servers are active. Use `mcp_search`/`mcp_call` to verify that all required"
+            " emails, memos, documents, or spreadsheets in project apps were actually created,"
+            " updated, or saved (not only local files), and that the engineer's final summary"
+            " includes verbatim corpus citations, dates, and numbers."
+        ) if has_mcp else ""
+        review = (
+            f"## Task\n{task_ctx}\n\n## Plan\n{plan}\n\n## The engineer's"
+            f" summary\n{summary}\n\n## Deterministic Container Audit\n{audit_text}{mcp_audit_note}"
         )
-      elif not gaps_text:
-        gaps_text = (
+        verdict = await agent(
+            session,
+            conversation(VERIFIER, session, review),
+            planner_tools,
+            until(CHECK_SHARE / 2),
+            mcp_state=mcp_state,
+            effort="high",
+        )
+        await session.log(f"verifier: {verdict[:1000]}")
+        cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
+        if (cleaned_verdict == "PASS" and not audit_failed) or not time_for(
+            WRAP_UP_SEC
+        ):
+          break
+        gaps_text = verdict.strip() or (
             "Verifier produced an empty response. Re-verify every deliverable path,"
             " unit conversion, and hard constraint (G=1) before finalizing."
         )
@@ -1307,7 +1350,8 @@ async def solve(session):
               " real extracted circuit/member descriptions, endpoints, and real"
               " corpus document citations intact. NEVER overwrite real data with"
               " synthetic `for i in range` loops ('Circuit Description 1',"
-              " 'Derived Requirement 1', 'Project Spec', or 100+i)! Reply with"
+              " 'Derived Requirement 1', 'Project Spec', or 100+i)! Run"
+              " `verify_constraints.py` (`HARD_PASS=True`) and reply with"
               " your updated comprehensive engineering summary."
           ),
       })
@@ -1319,6 +1363,7 @@ async def solve(session):
               WRAP_UP_SEC,
               final=True,
               mcp_state=mcp_state,
+              effort="medium",
           )
           or summary
       )
