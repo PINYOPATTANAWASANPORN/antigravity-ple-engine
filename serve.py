@@ -116,7 +116,7 @@ access (bash starts in {workdir}). Use the plan below, and always verify exact s
 MANDATORY ENGINEERING RULES:
 1. MCP APPS & ZERO PLACEHOLDERS & LATEST REVISION PRECEDENCE: If MCP servers are present, use `mcp_search` and `mcp_call` to read/update project apps (email, spreadsheets, docs, CAD) as required. Never invent dummy rows or stub numbers. Always use the LATEST Revision / \
 Addendum / RFI parameter when documents conflict (never use a superseded Rev value), and document the conflict resolution \
-with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge. Write extracted corpus constants/units to `facts.json` or `design_basis.md` early so nothing is lost if long tool outputs are trimmed.
+with verbatim quotes and numbers in `design_basis.md` (with Markdown tables) for the judge. Write extracted corpus constants/units to `facts.json` or `design_basis.md` early so nothing is lost if long tool outputs are trimmed. TEMPLATE & GUIDE-SPEC FIDELITY: Whenever the project corpus provides template or guide-specification files (e.g. `.docx` spec sections, `.xlsx` templates, `.dxf` sheets), NEVER write a short summary from scratch — ALWAYS copy the original template/guide file and edit it in-place (preserving full clause structure and document length).
 2. HIGH-PRECISION & HIGH-RECALL CONSTRAINT REGISTER (PRECISION >= 0.60, TARGET 40-100+ REAL ROWS): In `constraint_register.xlsx`, \
 every row MUST cite an actual document from the project corpus (exact spec, UFC, NFPA/NEC, EDS, geo/mech memo, RFI, \
 addendum — NEVER write generic fake names like `'Project Spec'` or `'Derived Requirement N'`, which count as bad_rows and \
@@ -869,6 +869,9 @@ def inspect_ifc_bytes(data, label, lines, fails):
                 "                    meas += max(0.0, (max(xs) - min(xs)) * (max(ys) - min(ys)))\n"
                 "            except Exception:\n"
                 "                pass\n"
+                "        n_storeys = sum(1 for r in (getattr(ent, 'IsDecomposedBy', []) or []) for c in (getattr(r, 'RelatedObjects', []) or []) if c.is_a('IfcBuildingStorey'))\n"
+                "        if targets == [ent] and n_storeys > 1:\n"
+                "            meas *= n_storeys\n"
                 "        if meas > 0 and abs(decl - meas) / decl > 0.15:\n"
                 "            gfa_errs.append({'item': getattr(ent, 'Name', '') or ent.is_a(), 'declared': round(decl, 1), 'measured': round(meas, 1)})\n"
                 "    if gfa_errs:\n"
@@ -893,20 +896,48 @@ def inspect_ifc_bytes(data, label, lines, fails):
     except Exception as e:
         fails.append(f"[AUTO-AUDIT FAIL] {label} failed ifcopenshell subprocess check: {e}")
 
+def _docx_text_len(data):
+    with zipfile.ZipFile(io.BytesIO(data)) as dz:
+        root = ET.fromstring(dz.read('word/document.xml'))
+        w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+        return ''.join(t.text or '' for t in root.findall(f'.//{w}t')), len(root.findall(f'.//{w}tbl'))
+
+def _sec_key(name):
+    m = re.search(r'(\d{2}[\s_-]?\d{2}[\s_-]?\d{2})', name)
+    if m:
+        return re.sub(r'[\s_-]+', '', m.group(1))
+    return re.sub(r'[^a-z0-9]+', '', os.path.splitext(os.path.basename(name).lower())[0])
+
+REF_DOCX_CHARS = {}
+for _rt in ['.'] + [r for r in ('/filesystem', '/app/files') if os.path.exists(r)]:
+    for _dp, _dns, _fns in os.walk(_rt):
+        _dns[:] = [d for d in _dns if d.lower() not in {'.git', '.venv', '__pycache__', 'output', 'submission', 'out'}]
+        for _fn in _fns:
+            if _fn.lower().endswith('.docx'):
+                _p = os.path.join(_dp, _fn)
+                if any(k in _p.lower() for k in ('/output/', '/submission/', '/out/')):
+                    continue
+                try:
+                    _t, _ = _docx_text_len(pathlib.Path(_p).read_bytes())
+                    _k = _sec_key(_fn)
+                    if len(_t) > REF_DOCX_CHARS.get(_k, 0):
+                        REF_DOCX_CHARS[_k] = len(_t)
+                except Exception:
+                    pass
+
 def inspect_docx_bytes(data, label, lines, fails):
     try:
-        with zipfile.ZipFile(io.BytesIO(data)) as dz:
-            doc_xml = dz.read('word/document.xml')
-            root = ET.fromstring(doc_xml)
-            w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
-            txt = ''.join(t.text or '' for t in root.findall(f'.//{w}t'))
-            tbls = len(root.findall(f'.//{w}tbl'))
+        txt, tbls = _docx_text_len(data)
         lines.append(f"  DOCX [{label}]: {len(txt)} text chars, {tbls} tables")
         if len(txt.strip()) < 300:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has only {len(txt.strip())} text chars (blank or incomplete memo).")
         ph = re.search(r'\b(TBD|TODO|FIXME|PLACEHOLDER)\b|\[insert', txt, re.I)
         if ph:
             fails.append(f"[AUTO-AUDIT FAIL] {label} contains placeholder '{ph.group(0)}'.")
+        ref_len = REF_DOCX_CHARS.get(_sec_key(label), 0)
+        if ref_len >= 3000 and len(txt) < 0.35 * ref_len:
+            ratio = len(txt) / ref_len
+            fails.append(f"[AUTO-AUDIT FAIL] {label} has only {len(txt)} chars vs {ref_len} chars in source guide/template ({ratio:.2f}x) -- do NOT rewrite from scratch; copy and edit the original template .docx in-place.")
     except Exception as e:
         fails.append(f"[AUTO-AUDIT FAIL] {label} is not a valid docx: {e}")
 
