@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-11-26T16:15:37Z",
+  "created": "2026-11-26T16:21:46Z",
   "harness": {
     "name": "antigravity-ple-engine",
     "model_api": "google-cloud/gemini-3.8-flash",
@@ -14,7 +14,7 @@
       "submission.yaml": "100644 29361003582345f888369ef56bb1e678547678a4",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
     },
-    "commit": "78d5366aa0145b5f4766235704715bf841f24263",
+    "commit": "2c5dba48b0af1ca2004b4f806c0b2cb58dea9408",
     "dirty": false
   },
   "tasks": {
@@ -235,16 +235,30 @@
       "skipped": []
     },
     "data-hall-mep-routing": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "antigravity-ple-engine-veb10-mep",
       "trial": "data-hall-mep-routing__bfDhVcm",
       "ended": "ok",
       "reward": 0.0,
       "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/dc_model__hall_seed000_d000__mep_routing/output/solution.py": "68cd68aebdf503f8ff9ae026d56ceab13aa8d987"
       },
       "final_message": "4f0a78b90f7464b67f7d0a9f92f6ae38c53a3b47",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-mep-routing-offset": {
+      "run": "antigravity-ple-engine-veb10-mep-offset",
+      "trial": "data-hall-mep-routing-offset__yeSPf9z",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/dc_model__hall_seed005_d100__mep_routing/output/solution.py": "ef9b999aed9178a025ed4948bfcd15c28b32ee9f"
+      },
+      "final_message": "c5ff92a75663e75865c2471b183dcfeb71250376",
       "deleted": [],
       "skipped": []
     }
