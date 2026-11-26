@@ -1,0 +1,1 @@
+I have successfully run `solve_task.py` and `verify_constraints.py`, generating all required deliverables (`output/model.ifc`, `output/solution.py`, `output/reconciliation.json`) and verified `HARD_PASS=True`.

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-11-26T13:49:53Z",
+  "created": "2026-11-26T16:15:37Z",
   "harness": {
     "name": "antigravity-ple-engine",
     "model_api": "google-cloud/gemini-3.8-flash",
@@ -14,7 +14,7 @@
       "submission.yaml": "100644 29361003582345f888369ef56bb1e678547678a4",
       "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
     },
-    "commit": "458249334d5603b8c4fc66527fbb6becf8d3fd34",
+    "commit": "78d5366aa0145b5f4766235704715bf841f24263",
     "dirty": false
   },
   "tasks": {
@@ -219,18 +219,32 @@
       "skipped": []
     },
     "emergency-spillway-check": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "antigravity-ple-engine-veb10-spillway",
       "trial": "emergency-spillway-check__ADhyERv",
       "ended": "ok",
       "reward": 0.27027,
       "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "filesystem/Memo_to_Callaway_Spillway_2026-10-31.docx": "303b99c48b511c2558bbcadb2cc63b40f82d32fa",
         "filesystem/solve_task.py": "0253a40a97477534d9614681828730023f1afa2b",
         "filesystem/verify_constraints.py": "2b23750fad9e43fffe5214719d892edf8298e825"
       },
       "final_message": "baba001089dc3c2dada1130e05557ad5b53f1f0a",
+      "deleted": [],
+      "skipped": []
+    },
+    "data-hall-mep-routing": {
+      "run": "antigravity-ple-engine-veb10-mep",
+      "trial": "data-hall-mep-routing__bfDhVcm",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "app/files/dc_model__hall_seed000_d000__mep_routing/output/solution.py": "68cd68aebdf503f8ff9ae026d56ceab13aa8d987"
+      },
+      "final_message": "4f0a78b90f7464b67f7d0a9f92f6ae38c53a3b47",
       "deleted": [],
       "skipped": []
     }
