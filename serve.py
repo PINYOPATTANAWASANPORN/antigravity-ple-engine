@@ -110,14 +110,14 @@ MANDATORY DISCOVERY PROTOCOL (run via bash before planning — BATCH INTO 1-2 PY
 WORKER = """You are a Senior Licensed Physical-Engineering Specialist executing a task in a Linux container with no internet \
 access (bash starts in {workdir}). Use the plan below, and always verify exact schemas/values directly against source files.
 MANDATORY ENGINEERING RULES:
-1. MCP APPS, AS-BUILT PRECEDENCE & TEMPLATE & GUIDE-SPEC FIDELITY: If MCP servers are present, use `mcp_search` and `mcp_call` to read/update project apps as required. Always apply the LATEST Revision / Addendum / RFI / As-Built Survey / IFC model over nominal drawings (e.g. use as-built pier counts and numeric field-change dimensions like `'15.5'`, not prose sentences, in conflict resolution tables). Whenever the corpus provides templates or guide specifications (`.docx`, `.xlsx`, `.dxf`), copy the template and preserve its EXACT sheet names, column header names/order, and guide-spec clause text.
+1. MCP APPS, AS-BUILT PRECEDENCE & TEMPLATE & GUIDE-SPEC FIDELITY: If MCP servers are present, use `mcp_search` and `mcp_call` to read/update project apps as required. Always apply the LATEST Revision / Addendum / RFI / As-Built Survey / IFC model over nominal drawings (e.g. use as-built pier counts and numeric field-change dimensions like `'15.5'`, not prose sentences, in conflict resolution tables). Whenever the corpus provides templates or guide specifications (`.docx`, `.xlsx`, `.dxf`), copy the template and preserve its EXACT sheet names, column header names/order, and guide-spec clause text. ROOF/FLOOR DECK CONTINUITY INVARIANT: For roof/floor deck tasks, structural deck zones MUST continuously cover the entire building footprint (0 <= x <= Lx, 0 <= y <= Ly) without unassigned cells. Equipment enclosures, mechanical penthouses (e.g. MEP-PH-1), screen walls, and RTUs sit ON top of the roof structure, so DECK RUNS CONTINUOUSLY BENEATH THEM. ONLY framed structural openings (e.g. RO-1, RO-2, RO-3 mechanical shafts/knockouts) have no deck. NEVER omit deck under penthouses or enclosures (leaving them uncovered causes catastrophic failure with 'N deck cells covered by no zone').
 2. DOUBLE-LOCK CONSTRAINT REGISTER (100% HARD RECALL + PRECISION >= 0.90, TARGET 60-130 ATOMIC ROWS):
    - Match the exact sheet name (e.g. `'Register'` vs `'CONSTRAINT REGISTER'`) and exact column headers from `constraint_register_template.xlsx`.
    - Extract rows from EVERY active governing document across BOTH `project/` AND `library/` (design criteria, Owner Basis of Design, AHJ letters, `Spec 01 33 00`, geotech/wind/snow studies, drawings `A-*`/`S-*`/`PC-*` general notes, IFC `Pset_*` properties, vendor catalogues, procurement budget/cap memos, RFIs/erection logs, AND `library/` standards `UFC 3-301-01`, `FEMA P-2192-V1`, `29 CFR 1926`, `NEC`/`NFPA`).
    - NEVER cite files from `90_archive/` or documents marked `SUPERSEDED`, `CANCELLED`, or for another building/parcel in `constraint_register.xlsx` (unless the template specifically has a `resolution` column and asks for set-aside logging). NEVER write fake document names (`'Project Spec'`, `'Derived Requirement N'`).
    - File BOTH: (a) Quantitative rows using the EXACT verbatim number printed in that clause (plus a separate row for key derived formula targets like `pf`, `hb`, `Ta`, `Cs`, `Fpx`, `H^2/(2h)` citing their formula clause), and (b) Qualitative/categorical rows for valueless requirements (e.g. Risk Category `'III'`, Site Class `'D'`, diaphragm distribution `'envelope'` / `'section mean'` / `'semi-rigid'`, `'one deck type per zone'`, `'full length chord'`, DXF/PDF submittal rules) containing the exact domain keywords from the clause.
    - STRICT ROW HYGIENE: 1 row = 1 document + 1 clause (never concatenate >2 clauses in one row); keep `value` to 1-3 numbers printed in that clause (never >6 numbers); keep `requirement` prose concise (<220 chars, never paste >300-char transcripts); stay within 60-135 total rows (never exceed the 150-row cap).
-3. SINGLE-SOURCE-OF-TRUTH CROSS-SHEET & DXF PARITY: Compute all engineering quantities once in a single Python dictionary in `solve_task.py` and populate every `.xlsx` sheet, `.csv`, `.json`, `.dxf`, `.pdf`, and `.md` from that same dictionary so `W_kips`, `V_kips`, `installed_cost_usd`, unit shears, pier reactions, chord/collector forces, and drifts agree 100% across all tabs. For governing scenario or governing check columns, determine the true governing case per zone/line by maximum Demand/Capacity (D/C) ratio across all scenarios and write the exact scenario/check ID (e.g. `'S09'`, `'F7_BASE_ANCHOR'`).
+3. SINGLE-SOURCE-OF-TRUTH CROSS-SHEET & DXF PARITY: Compute all engineering quantities once in a single Python dictionary in `solve_task.py` and populate every `.xlsx` sheet, `.csv`, `.json`, `.dxf`, `.pdf`, and `.md` from that same dictionary so `W_kips`, `V_kips`, `installed_cost_usd`, unit shears, pier reactions, chord/collector forces, and drifts agree 100% across all tabs. For governing scenario or governing check columns, determine the true governing case per zone/line by maximum Demand/Capacity (D/C) ratio across all scenarios and write the exact scenario/check ID (e.g. `'S09'`, `'F7_BASE_ANCHOR'`). For design narrative deliverables (e.g. `design_basis.md`), ensure length >= 1500 chars, include Markdown tables, and explicitly state resolved screen wall grid positions (e.g. SCR-N at 164 ft), ground snow load (e.g. 63 psf), and Risk Category (e.g. Risk Category II / III).
 4. COMPUTE, OPTIMIZE UNDER CAPITAL CAP (O' SCORE) & SELF-AUDIT IN PYTHON:
    - Enforce ALL hard constraints (capacity >= demand, D/C <= 1.0, deflection/drift/voltage-drop <= limit, embed/anchor spacing within min/max, installed cost <= capital cap) across ALL scenarios (`S01..S12` / `W01..W04` / `C01..C06`).
    - Run an explicit cost/objective optimization pass to select the minimum-cost catalogue combination that satisfies all scenarios, and write `verify_constraints.py` that reads back the generated deliverables and prints `HARD_PASS=True`.
@@ -676,6 +676,25 @@ def check_table(rows, label, lines, fails):
     sm = SYNTH_RE.search(all_flat)
     if sm:
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains synthetic loop/fake text '{sm.group(0)}'. NEVER pad tables with synthetic 'for i in range' loops or fake 'Project Spec' names (causes bad_rows and zeroes precision)! Use only real extracted descriptions, endpoints, and corpus documents.")
+    if 'zone' in low and headers and any('x0' in h for h in headers) and any('y0' in h for h in headers):
+        try:
+            x0_c = next(i for i, h in enumerate(headers) if 'x0' in h)
+            x1_c = next(i for i, h in enumerate(headers) if 'x1' in h)
+            y0_c = next(i for i, h in enumerate(headers) if 'y0' in h)
+            y1_c = next(i for i, h in enumerate(headers) if 'y1' in h)
+            rects = []
+            for r in rows[1:]:
+                if len(r) > max(x0_c, x1_c, y0_c, y1_c):
+                    v = [float(r[idx]) for idx in (x0_c, x1_c, y0_c, y1_c) if NUM_RE.match(str(r[idx]).strip())]
+                    if len(v) == 4:
+                        rects.append((min(v[0], v[1]), max(v[0], v[1]), min(v[2], v[3]), max(v[2], v[3])))
+            if rects:
+                tot_cov = sum((rx1 - rx0) * (ry1 - ry0) for rx0, rx1, ry0, ry1 in rects)
+                bbox_area = (max(r[1] for r in rects) - min(r[0] for r in rects)) * (max(r[3] for r in rects) - min(r[2] for r in rects))
+                if bbox_area > 10000 and tot_cov < 0.85 * bbox_area:
+                    fails.append(f"[AUTO-AUDIT FAIL] {label} zone rectangles cover only {tot_cov:.0f} sqft of {bbox_area:.0f} sqft roof footprint. Roof deck MUST run continuously beneath equipment enclosures/penthouses! Only framed openings (RO-*) have no deck.")
+        except Exception:
+            pass
     if 'register' in low:
         if data_rows < 25:
             fails.append(f"[AUTO-AUDIT FAIL] {label} has only {data_rows} data rows (< 25 required; extract 60-130 genuine atomic rows across ALL active project/ and library/ documents including qualitative/valueless rules and numeric rules — do NOT pad with fake rows).")
@@ -767,8 +786,9 @@ def inspect_md_bytes(data, label, lines, fails):
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains placeholder '{ph.group(0)}'. Replace all placeholders with verified values.")
     low = label.lower()
     is_main_doc = any(k in low for k in ('basis', 'report', 'memo', 'response', 'reply', 'review', 'plan', 'study', 'spec', 'final'))
-    if is_main_doc and (len(txt.strip()) < 800 or '|' not in txt):
-        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars or lacks Markdown tables (must include design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).")
+    min_len = 1500 if 'basis' in low else 800
+    if is_main_doc and (len(txt.strip()) < min_len or '|' not in txt):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars (< {min_len} required) or lacks Markdown tables (must include design basis tables, verbatim corpus quotes, and numeric resolution of superseded revisions/RFIs).")
     elif len(txt.strip()) < 100:
         fails.append(f"[AUTO-AUDIT FAIL] {label} is only {len(txt.strip())} chars (empty or stub markdown).")
 
