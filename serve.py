@@ -490,7 +490,7 @@ def conversation(system, session, prompt):
 
 
 PLAN_MAX_TURNS = 4
-WORK_MAX_TURNS = 16
+WORK_MAX_TURNS = 22
 VERIFY_MAX_TURNS = 3
 FIX_MAX_TURNS = 6
 MAX_EFFECTIVE_TASK_SEC = 2400.0
@@ -629,6 +629,12 @@ async def agent(session, messages, tools, until, final=False, mcp_state=None, ef
       status_parts.append(f"{mins_left} minutes left for this step")
     if status_parts:
       messages[-1]["content"] += f"\n[{'; '.join(status_parts)}]"
+    if final and max_turns is not None and turns == 5:
+      messages[-1]["content"] += (
+          "\n[MANDATORY EARLY CHECKPOINT: 5 tool calls have passed. Stop manual exploration!"
+          " You MUST write and execute your solver script (`python3 solve_task.py`) on your NEXT"
+          " tool call to generate all required deliverable files on disk!]"
+      )
     if final and max_turns is not None and turns == max(4, max_turns // 2):
       messages[-1]["content"] += (
           "\n[MANDATORY MID-STEP CHECKPOINT: Half of your tool turns are used."
@@ -1115,7 +1121,7 @@ for _, _sp in _found_scripts:
             _sproc = subprocess.run([sys.executable, _sp], cwd=os.path.dirname(_sp) or '.', capture_output=True, text=True, timeout=60)
             lines.append(f"  AUTO-EXEC [{os.path.basename(_sp)}]: rc={_sproc.returncode}")
             if _sproc.returncode != 0:
-                _serr = ((_sproc.stderr or '') + '\n' + (_sproc.stdout or '')).strip()[-350:]
+                _serr = (_sproc.stderr or _sproc.stdout or '').strip()[-350:]
                 fails.append(f"[AUTO-AUDIT FAIL] Pending script {os.path.basename(_sp)} failed with exit code {_sproc.returncode}: {_serr}")
             else:
                 _deliv_mtime = max(_deliv_mtime, _smtime)
