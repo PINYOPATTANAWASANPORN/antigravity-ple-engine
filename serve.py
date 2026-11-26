@@ -469,16 +469,15 @@ async def shorten(session, messages):
   return True
 
 
-def prune_context(messages, max_chars=75000):
-  """Trims older long tool outputs proactively before hitting context/TPM caps.
-
-  Keeps system prompt (`[0]`), initial task (`[1]`), and the last 8 messages
-  intact while capping older tool outputs to `CUT_KEEP` characters.
-  """
-  total = sum(len(str(m.get("content") or "")) for m in messages)
+def prune_context(messages, max_chars=220000):
+  """Compacts older tool outputs only at high-watermark so prefix caching stays intact."""
+  total = sum(
+      len(str(m.get("content") or "")) + len(str(m.get("tool_calls") or ""))
+      for m in messages
+  )
   if total <= max_chars or len(messages) <= 10:
     return
-  for m in messages[2:-8]:
+  for m in messages[2:-6]:
     if m.get("role") == "tool":
       c = m.get("content") or ""
       if len(c) > CUT_KEEP:
@@ -505,7 +504,14 @@ def conversation(system, session, prompt):
   ]
 
 
-async def agent(session, messages, tools, until, final=False, mcp_state=None, effort=None):
+PLAN_MAX_TURNS = 4
+WORK_MAX_TURNS = 16
+VERIFY_MAX_TURNS = 3
+FIX_MAX_TURNS = 6
+MAX_EFFECTIVE_TASK_SEC = 2400.0
+
+
+async def agent(session, messages, tools, until, final=False, mcp_state=None, effort=None, max_turns=None):
   """Runs the tool-calling loop on `messages` until the model answers.
 
   Prompts the model to wrap up immediately once fewer than `until` seconds
@@ -525,11 +531,13 @@ async def agent(session, messages, tools, until, final=False, mcp_state=None, ef
     The final text response produced by this agent step.
   """
   # head: the start of an answer cut off at the output limit
-  nudges, head, waits, last_sig, repeat_sig = 0, "", iter(RETRY_WAITS), None, 0
+  nudges, head, waits, last_sig, repeat_sig, turns = 0, "", iter(RETRY_WAITS), None, 0, 0
   while True:
     prune_context(messages)
     left = session.time_left()  # None when the task has no time limit
-    wrap_up = left is not None and left < until
+    wrap_up = (left is not None and left < until) or (
+        max_turns is not None and turns >= max_turns
+    )
     if wrap_up and messages[-1:] != [WRAP_UP]:  # asked once, also on a retry
       messages.append(dict(WRAP_UP))
     # A call still running when the wrap-up starts is stopped. The wrap-up call
@@ -626,11 +634,22 @@ async def agent(session, messages, tools, until, final=False, mcp_state=None, ef
       messages.append(
           {"role": "tool", "tool_call_id": call["id"], "content": content}
       )
+    turns += 1
+    status_parts = []
+    if max_turns is not None:
+      status_parts.append(f"turn {turns}/{max_turns}")
     rem_now = session.time_left()
     if rem_now is not None:
       mins_left = max(0, int((rem_now - until) // 60))
+      status_parts.append(f"{mins_left} minutes left for this step")
+    if status_parts:
+      messages[-1]["content"] += f"\n[{'; '.join(status_parts)}]"
+    if final and max_turns is not None and turns == max(4, max_turns // 2):
       messages[-1]["content"] += (
-          f"\n[{mins_left} minutes left for this step]"
+          "\n[MANDATORY MID-STEP CHECKPOINT: Half of your tool turns are used."
+          " Write a complete, valid first version of ALL required deliverable"
+          " files (e.g. output/submission.zip / model.ifc / solution.py) to"
+          " disk on your NEXT tool call before doing further refinement!]"
       )
 
 
@@ -1254,7 +1273,10 @@ async def solve(session):
     Returns:
       Remaining seconds threshold, or `0` if the task has no time limit.
     """
-    return 0 if total is None else total * share
+    if total is None:
+      return 0
+    eff = min(float(total), MAX_EFFECTIVE_TASK_SEC)
+    return max(0.0, float(total) - eff * (1.0 - share))
 
   def time_for(wrap_up):
     """Checks whether at least `MIN_STEP_SEC` remains before `wrap_up`.
@@ -1287,6 +1309,7 @@ async def solve(session):
         until(1 - PLAN_SHARE),
         mcp_state=mcp_state,
         effort="high",
+        max_turns=PLAN_MAX_TURNS,
     )
     await session.log(f"plan: {plan[:1000]}")
     work = conversation(WORKER, session, f"{task_ctx}\n\n## Plan\n{plan}")
@@ -1298,6 +1321,7 @@ async def solve(session):
         final=True,
         mcp_state=mcp_state,
         effort="medium",
+        max_turns=WORK_MAX_TURNS,
     )
     for _ in range(MAX_FIX_ROUNDS):
       if not time_for(until(CHECK_SHARE / 2)):
@@ -1330,6 +1354,7 @@ async def solve(session):
             until(CHECK_SHARE / 2),
             mcp_state=mcp_state,
             effort="high",
+            max_turns=VERIFY_MAX_TURNS,
         )
         await session.log(f"verifier: {verdict[:1000]}")
         cleaned_verdict = verdict.strip("*_. \r\n\t").upper()
@@ -1364,6 +1389,7 @@ async def solve(session):
               final=True,
               mcp_state=mcp_state,
               effort="medium",
+              max_turns=FIX_MAX_TURNS,
           )
           or summary
       )
