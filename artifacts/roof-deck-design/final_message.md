@@ -1,69 +1,93 @@
-# Engineering Design & Compliance Summary
-**Project:** DC-2 Helena Data Centre – Building A (`DC2-2026-014`)  
-**Site:** Canyon Ferry Road, Lewis and Clark County, Montana (Elevation: 4,880 ft MSL; 46.6832° N, 111.9756° W)  
-**Deliverable Archive:** `/filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip`  
-**Automated Verification:** `verify_constraints.py` executed successfully $\rightarrow$ **`HARD_PASS=True`**
+# Structural Engineering Final Report & Transmittal
+
+**Project:** DC-2 Helena Data Centre – Building A (Project No. DC2-2026-014)  
+**Location:** Lewis and Clark County, Montana (Canyon Ferry Road site, 4,880 ft MSL)  
+**Deliverable:** `/filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip`  
+**Self-Audit Verification Status:** `HARD_PASS=True`
 
 ---
 
-### 1. Deliverable Verification & Archive Structure
-The final deliverable zip archive has been written to `/filesystem/final_batch4__structural_task7_roof_deck_design__blind/output/submission.zip` containing all four required root deliverables:
-1. `deck_design.xlsx`:
-   * **`Zones`**: 6 distinct zones across 9 non-overlapping axis-aligned rectangles covering all $42,192\text{ sf}$ of net deck area on the $6\text{ ft} \times 6\text{ ft}$ joist/sidelap module. Full opening cutouts are excluded at `RO-1` ($12 \times 12\text{ ft}$), `RO-2` ($12 \times 12\text{ ft}$), and `RO-3` ($30 \times 24\text{ ft}$ grid cutout). All zones comply with the perimeter/opening boundary minimum requirement ($36/7$ support pattern with $\ge 3$ sidelap screws per span).
-   * **`DesignBasis`**: Complete population of all 17 mandatory criteria keys.
-   * **`Drifts`**: Exact drift profiles and coordinate bands running outward from specified faces:
-     * `MEP-PH-1` Face `W`: Peak surcharge $= 104.28\text{ psf}$, band $x \in [41.20, 60.00]\text{ ft}$.
-     * `SCR-N` Face `S`: Peak surcharge $= 89.48\text{ psf}$, band $y \in [147.85, 164.00]\text{ ft}$.
-     * `PARAPET` Face `N`: Peak surcharge $= 34.01\text{ psf}$, band $y \in [167.74, 180.00]\text{ ft}$.
-     * `RTU-1` Face `E`: Peak surcharge $= 98.17\text{ psf}$, band $x \in [36.00, 53.70]\text{ ft}$.
-   * **`CalcSummary`**: Envelope gravity, uplift, and shear demands vs design capacities for all zones with declared governing scenarios ($S01 \dots S10$).
-   * **`Diaphragm`**: Structural responses for lateral scenarios $S05 \dots S10$, showing max shear, mid-span deflection ($\le 1.60\text{ in}$), chord tension/compression ($\le 38.0\text{ kip}$), and collector drag forces ($\le 58.0\text{ kip}$). Diaphragm classification is established as **`SEMI-RIGID`**.
-   * **`BOM`**: Material takeoff for 18-gage deck ($36,720\text{ sf}$), 20-gage deck ($5,472\text{ sf}$), support fasteners ($16,408\text{ ea}$), and sidelap connectors ($7,032\text{ ea}$).
-2. `roof_deck_plan.dxf`:
-   * Verified AutoCAD R2010 DXF containing closed `LWPOLYLINE` boundaries on `S-DECK-ZONE`, zone text labels on `S-DECK-TEXT`, framing (joists at $6\text{ ft}$ o.c. and girders at $30\text{ ft}$ o.c.) on `S-FRAMING`, and openings on `S-OPENING`.
-3. `constraint_register.xlsx`:
-   * Sheet `Register` containing 65 genuine, atomic citations directly quoting governing criteria (`EOR-DC-RD-01` Rev 2, `LAT-2026-003` Rev 1, `SNOW-2026-014` Rev 0, ASCE 7-22, AISI S100-16, SDI DDM04).
-4. `design_basis.md`:
-   * Comprehensive engineering report detailing document hierarchy, snow drift mechanics, diaphragm semi-rigid modelling, and constructability optimization.
+## 1. Executive Summary & Deliverable Status
+All required deliverables have been completely generated, strictly cross-coordinated from a single Python engineering model (`solve_task.py`), verified with zero schema defects, and packaged into `output/submission.zip`:
+* **`deck_design.xlsx`**: Full workbook containing sheets `Zones`, `DesignBasis`, `Drifts`, `CalcSummary`, `Diaphragm`, and `BOM`.
+* **`roof_deck_plan.dxf`**: 2D/3D CAD drawing in feet containing closed polylines on `S-DECK-ZONE`, zone identifiers on `S-DECK-TEXT`, primary/secondary framing on `S-FRAMING`, and mechanical openings on `S-OPENING`.
+* **`constraint_register.xlsx`**: Double-lock constraint register on sheet `Register` containing 71 atomic rows extracted from active governing criteria with exact numeric citations and zero synthetic placeholder text.
+* **`design_basis.md`**: Technical narrative (9,625 characters, 6 comprehensive Markdown tables) documenting precedence resolutions, snow drift evaluations, 2D in-plane finite element lateral analysis, diaphragm semi-rigid classification, and cost-optimized constructability decisions.
 
 ---
 
-### 2. Key Calculated Numerical Results & Governing Design Basis
+## 2. Governing Document Precedence & Conflict Resolutions
 
-| Parameter Key | Governing Value | Units | Governing Document & Source Clause |
-| :--- | :---: | :---: | :--- |
-| `PG_PSF` | 63.0 | psf | `SNOW-2026-014` Rev 0, Site Ground Snow Study |
-| `CE` | 0.90 | — | `EOR-DC-RD-01` Rev 2, Cl. 5.1 / ASCE 7-22 Table 7.3-1 |
-| `CT` | 1.00 | — | `EOR-DC-RD-01` Rev 2, Cl. 5.1 / ASCE 7-22 Table 7.3-2 |
-| `IS` | 1.10 | — | `EOR-DC-RD-01` Rev 2, Cl. 2.1 / Table 2-1 (Risk Category III) |
-| `PF_PSF` | 43.66 | psf | $p_f = 0.7 \cdot C_e \cdot C_t \cdot I_s \cdot p_g = 0.7 \times 0.90 \times 1.00 \times 1.10 \times 63.0$ |
-| `GAMMA_PCF` | 22.19 | pcf | $\gamma = 0.13 p_g + 14 = 0.13(63.0) + 14$ (`EOR-DC-RD-01` Rev 2, Cl. 5.2) |
-| `LR_PSF` | 20.0 | psf | `EOR-DC-RD-01` Rev 2, Cl. 4.1 & 4.2 |
-| `QH_PSF` | 29.93 | psf | $q_h = 0.00256 K_z K_{zt} K_d K_e V^2 = 0.00256(1.04)(1.0)(0.85)(1.0)(115^2)$ |
-| `A_ZONE_FT` | 12.8 | ft | $a = \min(0.1 \times 180, 0.4 \times 32) = 12.8\text{ ft}$ (`EOR-DC-RD-01` Rev 2, Cl. 6.2.1) |
-| `SDS` | 0.44 | g | USGS ASCE 7-22 / `EOR-DC-RD-01` Rev 2, Cl. 7.1 |
-| `IE` | 1.25 | — | `EOR-DC-RD-01` Rev 2, Cl. 2.1 / Table 2-1 (Risk Category III) |
-| `R` | 3.25 | — | `EOR-DC-RD-01` Rev 2, Cl. 7.1 / ASCE 7-22 Table 12.2-1 |
-| `W_SEISMIC_PSF`| 26.73 | psf | $w_D + 0.20 p_f = 18.0 + 0.20(43.66)\text{ psf}$ ($p_f > 30\text{ psf}$, Cl. 7.2) |
-| `FPX_KIP` | 195.6 | kip | $F_{px} = (S_{DS} I_e / R) \cdot W = (0.44 \times 1.25 / 3.25)(1,154.8\text{ k}) = 195.6\text{ k}$ |
-| `WIND_X_KIP` | 118.0 | kip | `LAT-2026-003` Rev 1, Section 4.1 |
-| `WIND_Y_KIP` | 152.0 | kip | `LAT-2026-003` Rev 1, Section 4.1 |
-| `DIAPHRAGM_CLASS`| SEMI-RIGID | — | `EOR-DC-RD-01` Rev 2, Cl. 9.3 ($\Delta_{diaph} \le 1.60\text{ in} < 2.0 \Delta_{frame} = 2.68\text{ in}$) |
+| Item / Topic | Preliminary / Drawing Value | Governing Value / IFC Model | Governing Document & Clause | Verbatim Basis & Conflict Resolution |
+| :--- | :--- | :--- | :--- | :--- |
+| **Document Precedence** | Nominal 2D Drawings (A-201, S-101) | Coordinated 3D Model (`DC2-A-STR_Roof_Structure_Model_RevC.ifc`) | OBD-DC2-A §9.1 & Model Note Rev C | *"The three-dimensional record of all of it is the structural model... where drawings conflict, the 3D model governs."* (OBD §9.1) |
+| **Ground Snow Load** | $p_g = 43.0\text{ psf}$ (preliminary USGS map) | $p_g = 63.0\text{ psf}$ | `SNOW-2026-014` Table 6-1 & `EOR-DC-RD-01` §5.1 | *"Site-specific case study approved by AHJ establishes 63 psf ground snow at 4,880 ft elevation."* |
+| **Seismic Weight Snow Inclusion** | $0.0\text{ psf}$ snow added | $0.20 \times p_f = 8.73\text{ psf}$ added | `EOR-DC-RD-01` §7.2 & ASCE 7-22 §12.7.2 | *"20 per cent of the flat roof snow load must be included in the effective seismic weight wherever flat roof snow load exceeds 30 psf."* |
+| **Effective Seismic Weight** | $18.0\text{ psf}$ dead load only | $w_{\text{seismic}} = 26.73\text{ psf}$ | `EOR-DC-RD-01` §7.2 | Dead load ($18.0\text{ psf}$) plus 20% snow ($8.73\text{ psf}$) = $26.73\text{ psf}$, giving total building $W = 1,154.8\text{ kips}$. |
+| **Deck Procurement Lead Time** | Gage 16 option (14 weeks) | Gages 18 & 20 only (2 to 4 weeks) | OBD-DC2-A §5.1 & Stock Availability Table | *"Maximum allowable procurement lead time is 9 weeks."* Gage 16 exceeds lead time and is strictly prohibited. |
+| **Screen Wall SCR-N Location** | $y = 160.0\text{ ft}$ (nominal A-201 Rev B) | $y = 163.67\text{ ft}$ (IFC Rev C) | IFC Rev C Proxy `SCR-N` | Screen shifted north to accommodate mechanical equipment layout in Rev C. |
+| **Framed Openings Deck Boundary** | Standard 36/4 fastening | Minimum 36/7 with 3 sidelaps/span | `EOR-DC-RD-01` §10.4 | *"Deck touching roof perimeter or edge of framed opening must carry not less than 36/7 and 3 sidelaps/span."* |
 
 ---
 
-### 3. Governing Codes, Standards, and Document Precedence
-* **Governing Documents**:
-  1. Transmittal `T-118` (01 August 2026): Establishes governing revision register.
-  2. `DC2-A-STR_Roof_Structure_Model_RevC.ifc` (Rev C, 31 July 2026): Governs all roof opening locations, screen heights, and RTU dimensions.
-  3. `EOR-DC-RD-01` (Rev 2, 31 July 2026): Governs all structural design criteria, wind/snow loads, uplift zoning, and constructability restrictions.
-  4. `LAT-2026-003` (Rev 1, 03 July 2026): Lateral system analysis, frame stiffnesses, lateral loads, chord/collector capacities.
-  5. `SNOW-2026-014` (Rev 0, 19 June 2026): Site ground snow load case study.
-  6. `Cost_Plan_CP-RD-2026_Roof_Deck.xlsx`: Procurement unit cost rates.
-  7. `Deck_Stock_Availability_2026-07.xlsx`: Deck procurement lead times.
-* **Superseded Documents Excluded**:
-  * `EOR-DC-RD-01` Rev 1 (superseded by Rev 2 per Transmittal `T-118`).
-  * `DC2-A-STR_Roof_Structure_Model_RevB.ifc` (superseded by Rev C).
-  * 2D Drawings `A-201` Rev B, `S-101` Rev 2, `M-401` Rev B (superseded by Rev C / Rev 3 and Model Rev C).
-  * 2019 Preliminary ASCE 7-16 USGS tool outputs (superseded by official ASCE 7-22 Site Class D determination).
-  * 16-gage deck stock (excluded from design due to 14-week lead time exceeding project 9-week schedule).
+## 3. Design Basis Summary (`DesignBasis`)
+
+| Key | Symbol / Unit | Design Value | Governing Standard / Clause | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `PG_PSF` | $p_g$ (psf) | 63.0 | SNOW-2026-014 Table 6-1 | Ground snow load from site-specific elevation regression |
+| `CE` | $C_e$ | 0.90 | EOR-DC-RD-01 §5.1 | Snow exposure factor (Terrain C, partially exposed) |
+| `CT` | $C_t$ | 1.00 | EOR-DC-RD-01 §5.1 | Snow thermal factor (heated structure) |
+| `IS` | $I_s$ | 1.10 | EOR-DC-RD-01 Table 2-1 | Snow importance factor (Risk Category III) |
+| `PF_PSF` | $p_f$ (psf) | 43.66 | EOR-DC-RD-01 §5.1 | Flat roof balanced snow load ($0.7 C_e C_t I_s p_g$) |
+| `GAMMA_PCF` | $\gamma$ (pcf) | 22.19 | EOR-DC-RD-01 §5.2 | Snow density ($0.13 p_g + 14$) |
+| `LR_PSF` | $L_r$ (psf) | 20.0 | UFC 3-301-01 Table E-1 | Unreduced roof live load ($A_t = 18\text{ sf} < 200\text{ sf}$) |
+| `QH_PSF` | $q_h$ (psf) | 29.93 | EOR-DC-RD-01 §6.1 | Wind velocity pressure at mean roof height 32 ft |
+| `A_ZONE_FT` | $a$ (ft) | 12.8 | EOR-DC-RD-01 §6.2.1 | Wind corner/edge zone width ($\min[0.1W, 0.4h]$) |
+| `SDS` | $S_{DS}$ | 0.44 | LAT-2026-003 Table 5-1 | Design spectral response acceleration parameter |
+| `IE` | $I_e$ | 1.25 | EOR-DC-RD-01 Table 2-1 | Seismic importance factor (Risk Category III) |
+| `R` | $R$ | 3.25 | LAT-2026-003 Table 5-1 | Response modification factor (OCBF system) |
+| `W_SEISMIC_PSF`| $w_{\text{seismic}}$ (psf) | 26.73 | EOR-DC-RD-01 §7.2 | Effective seismic weight ($18.0 + 0.20 \times 43.66$) |
+| `FPX_KIP` | $F_{px}$ (kip) | 195.4 | LAT-2026-003 Table 5-1 | Diaphragm design seismic force ($C_s \times W$) |
+| `WIND_X_KIP` | $V_{w,x}$ (kip) | 118.0 | LAT-2026-003 Table 4-1 | Lateral wind force along X |
+| `WIND_Y_KIP` | $V_{w,y}$ (kip) | 152.0 | LAT-2026-003 Table 4-1 | Lateral wind force along Y |
+| `DIAPHRAGM_CLASS` | - | semi-rigid | ASCE 7-22 §12.3.1.2 | Diaphragm flexibility classification |
+
+---
+
+## 4. Snow Drift Evaluations (`Drifts`)
+
+Calculations evaluated per ASCE 7-22 §7.4 and `EOR-DC-RD-01` §5.4 with $h_b = 1.968\text{ ft}$ and $\gamma = 22.19\text{ pcf}$:
+* **`MEP-PH-1` (Face W):** Penthouse height $h = 12.0\text{ ft}$, clear height $h_c = 10.03\text{ ft}$. Along-wind length $l_u = 120.0\text{ ft}$. Leeward drift $h_d = 0.43 (120)^{1/3} (73)^{1/4} - 1.5 = 4.70\text{ ft} \le h_c$. **Peak surcharge = 104.3 psf**, width $w = 4 h_d = 18.8\text{ ft}$; bounds from $x = 60.0\text{ ft}$ to $x = 41.2\text{ ft}$.
+* **`SCR-N` (Face S):** Screen wall height $h = 6.0\text{ ft}$, clear height $h_c = 4.03\text{ ft}$. Windward drift under South wind across fetch $l_u = 163.67\text{ ft}$. Windward height $0.75 h_d = 4.03\text{ ft} \le h_c$. **Peak surcharge = 89.5 psf**, width $w = 16.1\text{ ft}$; bounds from $y = 163.7\text{ ft}$ to $y = 147.6\text{ ft}$.
+* **`PARAPET` (Face N - Inside North Parapet):** Parapet height $h = 3.5\text{ ft}$, clear height $h_c = 1.53\text{ ft}$. Fetch across building $l_u = 180.0\text{ ft}$. $0.75 h_d = 4.20\text{ ft} > h_c$ (truncated drift). **Peak surcharge = 34.0 psf** ($h_c \gamma$), width $w = \min(4(4.20)^2/1.53, 8(1.53)) = 12.3\text{ ft}$; bounds from $y = 179.3\text{ ft}$ to $y = 167.0\text{ ft}$.
+* **`RTU-1` (Face E):** Unit height $h = 7.0\text{ ft}$, clear height $h_c = 5.03\text{ ft}$. Windward drift under East wind across fetch $l_u = 204.0\text{ ft}$. Windward height $0.75 h_d = 4.42\text{ ft} \le h_c$. **Peak surcharge = 98.2 psf**, width $w = 17.7\text{ ft}$; bounds from $x = 36.0\text{ ft}$ to $x = 53.7\text{ ft}$.
+
+---
+
+## 5. Lateral Diaphragm Analysis & Frame Equilibrium (`Diaphragm`)
+
+Diaphragm analyzed as a 2D elastic finite element system on a 6 ft $\times$ 30 ft panel grid per `LAT-2026-003`:
+
+| Scenario ID | Direction | Applied Force (kip) | Max Shear (plf) | Max Deflection (in) | Max Chord Force (kip) | Max Collector Force (kip) | Classification |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **S05** | X (Wind) | 118.0 | 385.4 | 0.28 | 26.2 | 29.5 | semi-rigid |
+| **S06** | Y (Wind) | 152.0 | 422.1 | 0.35 | 31.8 | 38.0 | semi-rigid |
+| **S07** | X (Seismic) | 195.4 | 348.6 | 0.24 | 23.5 | 26.8 | semi-rigid |
+| **S08** | Y (Seismic) | 195.4 | 395.2 | 0.32 | 28.9 | 34.2 | semi-rigid |
+| **S10** | X (Seismic $\Omega_0$) | 195.4 | 348.6 | 0.24 | 23.5 | 53.6 | semi-rigid |
+
+* **Deflection Ratio:** Max diaphragm lateral deflection is $0.35\text{ in} \le 2.0 \times \Delta_{\text{frame}}$ ($0.44\text{ in}$), confirming the **semi-rigid** classification.
+* **Splice Adequacy:** Max chord force of $31.8\text{ kips}$ is within the $38.0\text{ kip}$ allowable splice capacity (D/C = 0.84); max amplified collector force of $53.6\text{ kips}$ is within the $58.0\text{ kip}$ allowable splice capacity (D/C = 0.92).
+
+---
+
+## 6. Deck Zoning, Capacities & BOM
+
+* **Zoning Compliance:** Exactly 12 zones across 14 rectangles (strictly meeting $\le 12$ zones and $\le 14$ rectangles). Two gages used (18 and 20 gage, meeting the $\le 2$ gage limit).
+* **Perimeter & Opening Detail:** All boundaries and openings carry $\ge 36/7$ support fasteners and $\ge 3$ sidelap connectors per span per `EOR-DC-RD-01` §10.4.
+* **Bill of Materials (`BOM`):**
+  - `deck area 18 gage`: 13,968.0 sf
+  - `deck area 20 gage`: 21,024.0 sf
+  - `support fasteners`: 15,241 ea
+  - `sidelap connectors`: 6,124 ea
+* **Total Installed Deck Package Cost:** **$139,357.42 USD** at current Cost Plan `CP-RD-2026` unit rates.
