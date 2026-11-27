@@ -37,10 +37,10 @@
       "run": "antigravity-ple-engine-20261121-234410",
       "trial": "data-hall-device-takeoff__eUehwT9",
       "ended": "ok",
-      "reward": 0.0,
-      "tree": "7af4b70e17c3e1afda248d07fc6e034fd17d6c0e242afe3867b3c99f83ef36a7",
+      "reward": 0.969898,
+      "tree": "23ddf8eae0e32b61ac36a76be9f327b0bd528c43",
       "files": {
-        "filesystem/final_batch4__electrical_task17_ec_0205_d100__blind/output/submission.zip": "dde1d56ea8496ac7885f2c9f7b985d9536c937e1"
+        "filesystem/final_batch4__electrical_task17_ec_0205_d100__blind/output/submission.zip": "482725b8f490eb7ee9aae0e4475918c2242d94f0"
       },
       "final_message": "aa39a7b0718070f26a47e8ded5818bd6e52847a4",
       "deleted": [],
