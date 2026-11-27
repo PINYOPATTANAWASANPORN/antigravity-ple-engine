@@ -1,32 +1,39 @@
-The landscape resubmittal package, including the L-4 street tree revisions, has been updated in response to the audit findings. The project documentation, including the constraint register, has been revised to ensure full compliance with the project corpus and auditing requirements.
+MEMORANDUM
 
-### Feasibility and Schedule
-The 11/30/2026 resubmittal target remains feasible. Our internal schedule dictates an **11/22/2026** completion date for all revisions to ensure sufficient time for QC, principal review, and transmittal assembly.
+TO: Callaway
+FROM: Principal Physical-Engineering Planner
+DATE: 10/31/2026
+SUBJECT: Phase 3 Resubmittal - L-4 Street Tree Revision, Regulatory Governance & Schedule Analysis
 
-### Prerequisites for 11/30 Resubmittal
-Immediate action is required on the following:
-1.  **Authorization:** Authorize Ocotillo Landscape Studio (Bea Cortland, PLA) to proceed immediately with the L-4 revision (bringing the total tree count to 208 based on 4,160 LF frontage) and to update the annual irrigation demand worksheet accordingly.
-2.  **Client Direction:** Callaway must provide formal direction on the park amenity program for Parcel A (Parcel D on the civil sheets). This is the critical path item for resolving pending comments L-2 and L-3.
+1. EXECUTIVE SUMMARY & COMMITMENT STATUS
+Following our comprehensive review of the Phase 3 project schedule, the Clark County Public Works (CCPW) comment letter dated 10/09/2026, and governing land use approvals, we have evaluated the inclusion of the L-4 street tree revision in the upcoming resubmittal package.
 
-### Summary of Deliverables (`output/`)
-| File | Description |
-| :--- | :--- |
-| `output/memo_to_callaway.txt` | Formal memo for signature (dated 10/31/2026) requesting authorization and client direction. |
-| `output/execution_plan.md` | Grounded engineering execution plan for the landscape resubmittal. |
-| `output/constraint_register.xlsx` | Verified register of 40+ quantitative project constraints. |
-| `output/DSR_Irrigation_Demand_Worksheet.xlsx` | Populated irrigation demand calculation based on 208 trees. |
-| `output/L-1.dxf` - `L-4.dxf` | CAD source files for landscape plans with verified title blocks and schedule parity. |
+CRITICAL DETERMINATION: The 11/30/2026 resubmittal date cannot be committed until Comprehensive Planning issues the significant-change determination. While technical design revisions can be drafted internally, administrative and procedural statutes prohibit committing to or executing a staff-level resubmittal until this mandatory threshold is cleared. Obtaining Comprehensive Planning's written determination is the immediate next action.
 
-### Key Results
-*   **L-4 Frontage Length:** 4,160 LF.
-*   **Revised Tree Count Requirement:** 208 trees (1 tree per 20 LF, per CCPW 10/09/2026).
-*   **Internal Revision Deadline:** 11/22/2026.
-*   **Final Submittal Target:** 11/30/2026.
+2. GOVERNING CONDITIONS & JURISDICTIONAL SCOPE
+- Condition 14 Governance: Condition 14 of the TM-22-500041 approval letter dated 03/14/2022 governs whether the revision may proceed to staff-level action.
+- Scope of Condition 14: Condition 14 covers landscape and streetscape treatments in common areas.
+- Common Area Ownership: The streetscape planting area is common area owned by the homeowners association (HOA).
+- Street Tree Inclusion: Because the streetscape planting area is common area owned by the homeowners association, the street tree revision falls within the scope of Condition 14.
 
-### Governing Documents & Clauses
-*   **Clark County Public Works:** 1st Review Comment Letter (IP-26-100288 / FM-26-100290), dated 10/09/2026.
-*   **Landscape Requirement:** Title 30 street tree standard (1 tree per 20 LF of dedicated street frontage).
-*   **Design Basis:** *DSR_Ph3_Turf_Planting_Tabulation.xlsx* (Revised 08/15/2026).
+3. SIGNIFICANT-CHANGE DETERMINATION STATUS
+- Current Status: No significant-change determination has been issued for this revision.
+- Authority: Clark County Comprehensive Planning is the party that makes the significant-change determination.
+- Procedural Prerequisite: Design review must occur before staff-level action on the resubmittal. If Comprehensive Planning determines that increasing street trees constitutes a significant change, full public hearing design review and board review are legally mandated prior to any staff-level acceptance.
 
-### Superseded Documents
-*   *DSR_Ph1-2_Landscape_APPROVED_2022*: Superseded by the Clark County Public Works (CCPW) comment letter dated 10/09/2026.
+4. ENTERPRISE TOWN ADVISORY BOARD (TAB) SCHEDULE CONSTRAINTS
+- Application Window Rule: Applications for an Enterprise Town Advisory Board meeting are due 21 days before the meeting.
+- Missed Deadline: The application window for the 11/18/2026 Enterprise Town Advisory Board meeting closed on 10/28/2026.
+- Next Available Meeting: Consequently, 12/16/2026 is the next available Enterprise Town Advisory Board meeting.
+- Board Advisory Role: Town Advisory Board action is a recommendation forwarded to the Planning Commission. Because TAB recommendations precede Planning Commission action, proceeding through the advisory board extends the approval timeline beyond November 2026.
+
+5. TECHNICAL REQUIREMENTS & PLANTING SPECIFICATIONS
+- Current Street Trees: The number of street trees shown on the current landscape sheets equals 58.
+- Code Requirement: The number of street trees required by the one-per-twenty-linear-feet standard equals 208 (based on 4,160 linear feet of public street frontage).
+- Professional Licensure: The revised planting plan required by comment L-4 must be sealed by the landscape architect of record (Bea Cortland, PLA, Ocotillo Landscape Studio).
+- Irrigation Demands: The annual irrigation demand calculations and worksheets must be revised and sealed concurrently to support the increased tree canopy.
+
+6. ACTION PLAN & NEXT STEPS
+1. Immediate Action: Formally request and obtain Comprehensive Planning's written determination regarding Condition 14 and significant-change status.
+2. Design Readiness: Authorize Ocotillo Landscape Studio to prepare the revised 208-tree layout and water budget, ensuring all sheets are sealed by the landscape architect of record.
+3. Schedule Realignment: Withhold final commitment to the 11/30/2026 resubmittal date pending receipt of written confirmation from Clark County Comprehensive Planning.
