@@ -293,6 +293,21 @@
       "final_message": "9098d8caa22ee711d267a56ecec106ee50d122a9",
       "deleted": [],
       "skipped": []
+    },
+    "footing-settlement-verification": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "footing-settlement-verification__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "ad8d3b27424adafa01cb8de1fff22395dd11a3d6",
+      "files": {
+        "Thelbridge_Verification_Memo_Item051_BlockC.docx": "3694fb03a28ec002e9b0a2bcee0127e6082a8ffb",
+        "Thelbridge_Verification_Memo_Item051_BlockC.pdf.txt": "80be8e4e8c5b03c41cd81bc38bbe9e9025b4eccf"
+      },
+      "final_message": "80be8e4e8c5b03c41cd81bc38bbe9e9025b4eccf",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
