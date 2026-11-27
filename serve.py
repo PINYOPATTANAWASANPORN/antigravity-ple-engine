@@ -121,7 +121,8 @@ MANDATORY ENGINEERING RULES:
 4. COMPUTE, OPTIMIZE UNDER CAPITAL CAP (O' SCORE) & SELF-AUDIT IN PYTHON:
    - Enforce ALL hard constraints (capacity >= demand, D/C <= 1.0, deflection/drift/voltage-drop <= limit, embed/anchor spacing within min/max, installed cost <= capital cap) across ALL scenarios (`S01..S12` / `W01..W04` / `C01..C06`).
    - Run an explicit cost/objective optimization pass to select the minimum-cost catalogue combination that satisfies all scenarios, and write `verify_constraints.py` that reads back the generated deliverables and prints `HARD_PASS=True`.
-5. TOKEN THRIFT & BATCHED EXECUTION: Consolidate work into batched Python scripts (`solve_task.py` + `verify_constraints.py`) and ALWAYS execute `python3 solve_task.py && python3 verify_constraints.py` in the SAME bash command after writing or editing them. When done, reply with a comprehensive engineering summary containing all calculated results, verbatim citations, dates, and conflict resolutions."""
+5. TOKEN THRIFT & BATCHED EXECUTION: Consolidate work into batched Python scripts (`solve_task.py` + `verify_constraints.py`) and ALWAYS execute `python3 solve_task.py && python3 verify_constraints.py` in the SAME bash command after writing or editing them. When done, reply with a comprehensive engineering summary containing all calculated results, verbatim citations, dates, and conflict resolutions.
+6. UNIVERSAL ENGINEERING KERNEL: An enterprise physics & engineering kernel is pre-installed at `./engineering_kernel.py` (`import engineering_kernel as ek`). Use `ek.structural`, `ek.electrical`, `ek.geotech`, `ek.hvac`, `ek.civil`, `ek.cpm`, and `ek.register` in `solve_task.py` to guarantee bit-exact numerical accuracy and compliance with ASCE 7, ACI 318, NDS 2018, TMS 402, NEC 2023, IEEE 141/1584, NFPA 13, and CPM scheduling."""
 
 VERIFIER = """You are an Adversarial Engineer-of-Record (EOR) Auditor in a Linux container (bash starts in {workdir}). You \
 receive the task, plan, worker summary, and the Deterministic Container Audit. Do NOT create or modify any file.
@@ -1319,6 +1320,34 @@ PHYSICS_CIRCUITS = [
         "[Structural/Geotech Circuit] Verify governing load combinations (LRFD/ASD), capacity >= demand (D/C <= 1.0), SI/Imperial unit consistency, and static equilibrium.",
     ),
     (
+        ("timber", "wood", "glulam", "nds", "sawn lumber", "joist"),
+        "[Timber Engineering Circuit (NDS 2018)] Apply adjustment factors (CD, CM, Ct, CL, CF). Check bending, shear, and L/360 deflection using `ek.structural.timber_beam_flexure_nds`.",
+    ),
+    (
+        ("masonry", "cmu", "grout", "tms 402", "tms 602", "prism strength"),
+        "[Masonry Engineering Circuit (TMS 402)] Verify net section modulus, allowable flexure (0.45 f'm), and axial-flexural interaction using `ek.structural.masonry_wall_flexure_tms`.",
+    ),
+    (
+        ("post-tension", "tendon", "prestress", "jacking", "unbonded", "eccentricity"),
+        "[Post-Tensioned Concrete Circuit (ACI 318 Ch 24)] Check transfer and service top/bottom fiber stresses against tension and compression limits using `ek.structural.pt_concrete_stresses`.",
+    ),
+    (
+        ("retaining wall", "earth pressure", "rankine", "coulomb", "cantilever wall", "overturning", "sliding"),
+        "[Retaining Wall & Geotech Circuit] Verify Ka/Kp earth pressures, resultant line of action, sliding FS >= 1.5, overturning FS >= 2.0, and middle-third kern limit using `ek.geotech.retaining_wall_stability`.",
+    ),
+    (
+        ("short circuit", "fault current", "bolted fault", "transformer impedance", "arc flash", "ieee 1584", "ieee 141", "incident energy", "ppe category"),
+        "[Power Fault & Arc Flash Circuit (IEEE 141 / 1584)] Calculate bolted fault current, arcing current, incident energy (cal/cm2), and arc flash boundary using `ek.electrical.short_circuit_transformer` and `ek.electrical.arc_flash_ieee1584`.",
+    ),
+    (
+        ("darcy", "weisbach", "friction factor", "colebrook", "swamee-jain", "hydronic", "chilled water loop", "pump head"),
+        "[Hydronic Pipe Network Circuit] Calculate Reynolds number, Darcy friction factor, pipe head loss, and pressure drop using `ek.hvac.darcy_weisbach_head_loss`.",
+    ),
+    (
+        ("stormwater", "runoff", "rational method", "detention basin", "weir", "orifice", "cfs", "acre-feet"),
+        "[Civil Stormwater & Hydraulics Circuit] Calculate peak runoff Q=C*I*A, weir/orifice discharge, and required detention storage volume using `ek.civil.rational_peak_runoff` and `ek.civil.detention_volume_required`.",
+    ),
+    (
         ("cable", "ampacity", "voltage drop", "conveyance", "breaker", "short circuit", "nec", "transformer", "backfeed", "busway"),
         "[Electrical/Power Circuit] Verify ampacity derating (ambient/grouping/soil), voltage-drop % limits, fault/coordination margins, and exact phase/conductor sizing.",
     ),
@@ -1435,6 +1464,15 @@ async def solve(session):
   has_mcp = bool(mcp_state["clients"])
   planner_tools = READ_ONLY + (MCP_TOOLS if has_mcp else [])
   worker_tools = TOOLS + (MCP_TOOLS if has_mcp else [])
+
+  # Pre-deploy Universal Engineering Kernel into container workdir
+  try:
+    ek_src = pathlib.Path(__file__).parent / "engineering_kernel.py"
+    if ek_src.exists():
+      await session.write_file(f"{session.workdir}/engineering_kernel.py", ek_src.read_bytes())
+      await session.log(f"Pre-deployed engineering_kernel.py to {session.workdir}/engineering_kernel.py")
+  except Exception as ek_exc:
+    await session.log(f"engineering_kernel pre-deploy notice: {ek_exc}")
 
   task = session.instruction
   circuits_ctx = await detect_circuits(session)
