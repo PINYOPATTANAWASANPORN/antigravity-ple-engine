@@ -1,0 +1,64 @@
+CFD & MULTIPHYSICS ENGINEERING CONSULTING GROUP
+TECHNICAL MEMORANDUM & SOLVE DISPOSITION
+
+Document: CFDME-2025-041_transient_solve_disposition_revA
+Project: Ocotillo Substation Desert-Fire Thermal Evaluation
+Date: 10/10/2025
+Author: Senior CFD Specialist
+Reviewing Engineer: Marguerite, P.E.
+
+SUBJECT: Transient Solve Convergence Disposition, Numerical Stability & Wall-Clock Audit (Rev A)
+
+1. EXECUTIVE SUMMARY & DATE
+The disposition is dated 10/10/2025. This technical disposition establishes the root cause of the residual behavior observed in attempt 3, provides an authorized transient numerical configuration, and audits the project computational budget.
+
+2. ROOT CAUSE ANALYSIS OF RESIDUAL PLATEAU & BUOYANT PLUME DYNAMICS
+- Physical Mechanism: States that the residual plateau in attempt 3 is the puffing oscillation of the buoyant plume.
+- Frequency and Period: States that the puffing frequency this plume should show is 0.87 Hz and the period 1.15 s.
+- Narrative Alignment: States that the period quoted in the closing narrative of attempt 3 is 1.15 s.
+- Analytical Comparison: States that the Cetegen-Ahmed puffing prediction for the 3.0 m fire and the value quoted in attempt 3 agree to 0.41 percent, compared either as frequencies or as periods.
+- Steady-State Feasibility: States that no steady solution exists for the Ocotillo desert-fire problem.
+
+3. NUMERICAL SOLVER SPECIFICATION & AUTHORIZED CASE SETUP
+- Radiation Model Configuration: States that the conforming radiation configuration uses four angular directions. States that the conforming radiation configuration uses two wavelength bands split at 2.5 micrometers.
+- Combustion Model: States that the EDC combustion model of the delivered case carries forward into the authorized run.
+- Turbulence Closure: States that the turbulence closure for the authorized run is large-eddy simulation with a WALE or dynamic Smagorinsky sub-grid closure.
+- Time Control Settings:
+  * States that the authorized time-control block sets adjustTimeStep to yes, maxCo to 0.9 and writeControl to adjustableRunTime.
+  * States that the authorized time-control block sets maxDeltaT to 0.01 s.
+  * States that the write interval for the authorized run is 0.0461 s.
+  * States that the end time of the authorized run is 31.10 s.
+- Delivered vs Authorized Comparison:
+  * States that the delivered control dictionary sets the end time to 2000 outer iterations, adjustTimeStep to no, deltaT to a fixed 0.01 s, writeControl to timeStep and writeInterval to 100 time steps.
+  * States that the delivered time-control block sets startFrom to startTime and carries no maxCo or maxDeltaT entry, against authorized values of latestTime, 0.9 and 0.01 s.
+
+4. MESH DOMAINS, ZONES & BOUNDARY CONDITIONS
+- Conjugate Mesh Architecture: States that attempt 3 ran on the production conjugate mesh. States that the production mesh contains five cell zones.
+- Mesh Verification Scope: States that the three-grid study verifies plume resolution in the fluid domain. States that the solid leaves, the cavity radiation and the tie regions of the production mesh fall outside the scope of the three-grid verification.
+- Study Grid Topology: States that the three-grid study meshes each carry a single cell zone, which is fluid. States that the three-grid study meshes each carry six boundary patches.
+- Inflow Boundary Setup:
+  * Velocity & Height: States that the authorized inlet carries a reference velocity of 8.0 m/s at a reference height of 6.1 m.
+  * Wind Direction Convention: States that the delivered inlet flow direction (cos(240) sin(240) 0) does not describe a wind from 240 degrees on the compass convention of north at 0 degrees and clockwise positive.
+  * Corrected Wind Vector: States that the inlet flow direction for a wind from 240 degrees is the unit vector (0.866, 0.500, 0) in mesh axes with x east and y north.
+  * Roughness Length: States that the 0.03 m aerodynamic roughness length on the delivered inlet is not taken from the site meteorological record, which holds no roughness length.
+- Thermophysical Properties: States that the only solid-region property values on file are constants, the record holding no temperature-dependent property table for the concrete leaves or the steel ties.
+
+5. COMPUTATIONAL WALL-CLOCK BENCHMARKING & PROJECTED RESOURCE AUDIT
+- Case Projections: States that the solver wall clock for one authorized case is 4 h 28 m. States that the solver wall clock for the full six-case matrix is 26 h 49 m.
+- Firm Projection Conditions:
+  * Core Allocation: States that the fixed core count condition of the firm projection basis is unmet for the fine-grid benchmark, whose core allocation the study leaves unrecorded.
+  * Mesh Fidelity: States that the fine-grid benchmark fails the fixed mesh condition of the firm projection basis, having run on a fluid-only plume mesh that carries none of the wall assembly.
+  * Solver Stack: States that the fine-grid benchmark satisfies the fixed solver stack condition of the firm projection basis, the study and the production case both running the same reacting solver family.
+- Courant & Timestep Behavior: States that the fine-grid benchmark run reached a maximum Courant number of 0.90 against the 0.9 ceiling. States that the production conjugate solve will advance at a smaller average time step than the 0.0022 s recorded on the fine study grid.
+- Projection Confidence:
+  * Bound Status: States that the solver wall-clock figures for one authorized case and for the six-case matrix are a lower bound on the true cost.
+  * True Benchmark: States that a firm solver wall-clock figure for this project requires a benchmark run on the production conjugate mesh.
+  * Overhead & Contingency: States that no contingency, margin, or risk multiplier is applied to the projected solver wall clock. States that no overhead percentage is applied to the projected solver wall clock.
+
+6. ATTEMPT 3 DISPOSITION & CERTIFICATION BOUNDARIES
+- Resource Consumption: States that attempt 3 consumed 6 h 41 m of wall clock and 424.3 CPU-hours.
+- Factor Comparison: States that attempt 3 consumed 1.50 times the solver wall clock of one authorized case.
+- Additional Time: States that attempt 3 consumed 2 h 13 m more solver wall clock than one authorized case.
+- Field Disposition: States that the solved fields from attempt 3 are discarded.
+- Scope Limitation: States that the analysis is limited to CFD thermal analysis and that fire-resistance rating is certified separately by others.
+- Date Confirmation: States that the disposition is dated 10/10/2025.

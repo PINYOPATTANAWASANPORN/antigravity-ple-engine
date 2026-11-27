@@ -439,6 +439,22 @@
       "final_message": "5208fa70e305abd0c23ec71a41a83138163a1c03",
       "deleted": [],
       "skipped": []
+    },
+    "fire-solve-convergence": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "fire-solve-convergence__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "c3c03e6e8b04ae52ad0f69bf20bbe2943eae0f45",
+      "files": {
+        "FINAL_MESSAGE.md": "80bde8a37b7ea30153a2b17a5528591efa3cdc6a",
+        "CFDME-2025-041_transient_solve_disposition_revA.docx": "38da78d3a8ddb29a87e2b5e392dbe344b6571cdd",
+        "CFDME-2025-041_transient_solve_disposition_revA.pdf.txt": "3ba25c634c4c10233cd03dea1bd6dcfc4638fd54"
+      },
+      "final_message": "80bde8a37b7ea30153a2b17a5528591efa3cdc6a",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
