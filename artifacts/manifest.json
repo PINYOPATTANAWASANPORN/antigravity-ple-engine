@@ -338,6 +338,21 @@
       "final_message": "242e0c93d23ea36380fba614a987913bc21f19a8",
       "deleted": [],
       "skipped": []
+    },
+    "solar-supplemental-review": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "solar-supplemental-review__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "b6b04bf51aa869bcf6fcb359dbd0aa507419dd9e",
+      "files": {
+        "Bramwick_Commons_Screen_Memo.pdf.txt": "fa6ef676dc8b586036d4cd3562594f15063a76d6",
+        "Bramwick_Commons_Screen_Memo.docx": "5d3833aecf1eb7ae293ca4fcccfd443e891c367b"
+      },
+      "final_message": "fa6ef676dc8b586036d4cd3562594f15063a76d6",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
