@@ -308,6 +308,21 @@
       "final_message": "80be8e4e8c5b03c41cd81bc38bbe9e9025b4eccf",
       "deleted": [],
       "skipped": []
+    },
+    "fill-compaction-acceptance": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "fill-compaction-acceptance__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "eaa06354ad21bc04fa88376b54aa7d94770c99f4",
+      "files": {
+        "Thelbridge_Materials_Acceptance_Fill_Compaction_2026-0708.pdf.txt": "2bea568050031765e6f1c81b7d7b45a80ee4b25a",
+        "Thelbridge_Materials_Acceptance_Fill_Compaction_2026-0708.docx": "6d3765852fa6d085579d0bb976a875163f05d5cf"
+      },
+      "final_message": "2bea568050031765e6f1c81b7d7b45a80ee4b25a",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
