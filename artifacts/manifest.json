@@ -403,6 +403,26 @@
       "final_message": "b414c90cc5365297c8a6581d35737663dc0be35c",
       "deleted": [],
       "skipped": []
+    },
+    "solar-witness-test-package": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "solar-witness-test-package__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "607c09ef6d01993b842fbab781a77a496d25046f",
+      "files": {
+        "FINAL_MESSAGE.md": "dd58884c3627f2601d883819667e147bb61c1453",
+        "Municipal_Witness_Test_Package.docx": "4d1433766afb02d62c1ad03094289aae1206c3aa",
+        "Municipal_Witness_Test_Package.pdf.txt": "f2fdd0c7167f242e33173931210ca1dfb0fc60dc",
+        "programmatic/ver_128368d7d03d4de887323c0ed4c88021.json": "3c1d2f8b9da9f7a115d9538d01dfd3fa0a446bd1",
+        "programmatic/ver_a345e6fed1f74978b9afacc912e8359f.json": "3c1d2f8b9da9f7a115d9538d01dfd3fa0a446bd1",
+        "programmatic/ver_1aa41c9bcb2b4dcb85dae15b2fe2cc3a.json": "3c1d2f8b9da9f7a115d9538d01dfd3fa0a446bd1",
+        "programmatic/ver_378079e7819440a395e6f5055999dd92.json": "3c1d2f8b9da9f7a115d9538d01dfd3fa0a446bd1"
+      },
+      "final_message": "dd58884c3627f2601d883819667e147bb61c1453",
+      "deleted": [],
+      "skipped": []
     }
   }
 }

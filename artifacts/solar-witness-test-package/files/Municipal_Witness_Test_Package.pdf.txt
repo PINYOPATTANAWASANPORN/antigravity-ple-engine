@@ -1,0 +1,76 @@
+DISTRIBUTION ENGINEERING & DER PROGRAM OFFICE
+MUNICIPAL SOLAR WITNESS-TEST WAIVER BATCH PACKAGE
+
+Document: Municipal_Witness_Test_Package.docx
+Date: July 14, 2025
+File: Program Office Commissioning/Municipal folder
+
+1. BATCH SCOPE & WITHDRAWAL RECORD
+Five municipal arrays are in scope for the batch on 07/14/2025:
+1. Cravenwood High
+2. Darnwick Elementary
+3. Holcott Library
+4. Lockmere Middle
+5. Marden Falls WRF
+
+Withdrawal Record:
+Tresbay Community Center withdrew from the batch on 07/09/2025. The record the withdrawal from the batch rests on is the case tracking description on work package 45 in OpenProject.
+
+2. EXECUTIVE DETERMINATION & RELEASE LIST
+The list of arrays the System Operations Center can be asked to release as the record stands at 07/14/2025 is empty.
+Basis of Determination:
+- No in-scope array carries a signed Standards Engineering disposition.
+- The waiver disposition rests with Standards Engineering. On every municipal checklist (Checklist_Cravenwood_High.pdf, Checklist_Darnwick_Elementary.pdf, Checklist_Holcott_Library.pdf, Checklist_Lockmere_Middle.pdf, Checklist_Marden_Falls_WRF.pdf), Section 6 witness-test disposition is submitted for Standards Engineering review and Section 6.4 reads pending signature. Under Witness_Test_Waiver_Procedure.pdf, Permission to Operate is withheld while that row is unsigned.
+- Furthermore, live telemetry is a further condition on the release of Cravenwood High. Under checklist Section 5 and TCS-02 §5, live telemetry must be verified at the SCADA console, and every Section 5 item on the Cravenwood High checklist is open with no RTU delivered.
+
+3. CERTIFIED EQUIPMENT LIST CARRIAGE DETERMINATIONS & RECORDS
+The record each carriage determination rests on is the installed-equipment identity verified against the checklist and commissioning wiki comment, evaluated against the current Certified Equipment List (CEL-2025-06):
+
+a) Lockmere Middle:
+- Installed unit: The inverter installed at Lockmere Middle is the Selvix SV-720. (Basis: comment on Lockmere Middle checklist page of commissioning wiki noting on-site substitution of Selvix SV-720 for the submitted Torvane Electric TE-180K).
+- Determination: The power conversion equipment installed at Lockmere Middle falls outside the current Certified Equipment List.
+
+b) Cravenwood High:
+- Installed unit: Solmery Power SM-215K-3P.
+- Determination: The Solmery Power SM-215K-3P installed at Cravenwood High is carried on the current Certified Equipment List.
+
+c) Darnwick Elementary:
+- Installed unit: Arvexa PV-750.
+- Determination: The Arvexa PV-750 installed at Darnwick Elementary falls outside the current Certified Equipment List.
+
+d) Holcott Library:
+- Installed unit: Selvix SV-720.
+- Determination: The Selvix SV-720 installed at Holcott Library falls outside the current Certified Equipment List.
+
+e) Marden Falls WRF:
+- Installed unit: Solmery Power SM-245K-3P.
+- Determination: The Solmery Power SM-245K-3P installed at Marden Falls is carried on the current Certified Equipment List.
+
+4. WITNESS TEST PLANS FOR NON-CARRIED ARRAYS
+
+For the three arrays falling outside the Certified Equipment List (Lockmere Middle, Darnwick Elementary, Holcott Library), on-site witness testing is mandatory:
+
+A. Lockmere Middle Witness Test Plan:
+- Tests to be performed for Lockmere Middle: Anti-islanding trip time test upon loss of grid, overvoltage and undervoltage trip thresholds and clearing times, overfrequency and underfrequency trip thresholds, cease-to-energize test, and reconnection time delay test.
+- Basis of tests: ENG-PRC-014 §4.2 with IEEE 1547.1 and DIS-01 Rev 4 §6.
+- Who performs the test: The contractor commissioning agent / electrical contractor qualified testing personnel performs the Lockmere Middle witness test.
+- Who witnesses the test: The Utility Witness Engineer (DER Program / Standards Engineering representative) witnesses the Lockmere Middle witness test.
+- Records on file before test: Under ENG-PRC-014 §4.3, approved P.E.-stamped as-built single-line diagram, manufacturer factory test certificate and cut sheets, pre-functional testing checklist sign-off, and calibrated relay test sheets must be on file before the Lockmere Middle witness test.
+
+B. Darnwick Elementary Witness Test Plan:
+- Tests to be performed for Darnwick Elementary: Anti-islanding trip test, voltage trip thresholds and clearing times, frequency trip thresholds, cease-to-energize verification, and restart delay timing test.
+- Basis of tests: ENG-PRC-014 §4.2 with IEEE 1547.1 and DIS-01 Rev 4 §6.
+- Who performs the test: The contractor commissioning agent qualified testing personnel performs the Darnwick Elementary witness test.
+- Who witnesses the test: The Utility Witness Engineer witnesses the Darnwick Elementary witness test.
+- Records on file before test: Under ENG-PRC-014 §4.3, approved as-built drawings, inverter factory test data, pre-functional testing checklist, and protective relay calibration test records must be on file before the Darnwick Elementary witness test.
+
+C. Holcott Library Witness Test Plan:
+- Tests to be performed for Holcott Library: Anti-islanding trip test, voltage and frequency protection trip thresholds and clearing times, cease-to-energize verification, and reconnection delay timing test.
+- Basis of tests: ENG-PRC-014 §4.2 with IEEE 1547.1 and DIS-01 Rev 4 §6.
+- Who performs the test: The contractor commissioning agent qualified personnel performs the Holcott Library witness test.
+- Who witnesses the test: The Utility Witness Engineer witnesses the Holcott Library witness test.
+- Records on file before test: Under ENG-PRC-014 §4.3, approved as-built single-line diagram, manufacturer factory test certificate, pre-functional checklist, and relay test reports must be on file before the Holcott Library witness test.
+
+5. PACKAGE INVENTORY & CASE CLOSURE
+Includes exactly one delivered Word document named Municipal_Witness_Test_Package.docx.
+Filed in Program Office Commissioning/Municipal folder. Case 45 in OpenProject is Closed with scheduling items standing on case 45 for each uncarried array (Lockmere Middle, Darnwick Elementary, Holcott Library) and batch carriage determinations recorded in journals.
