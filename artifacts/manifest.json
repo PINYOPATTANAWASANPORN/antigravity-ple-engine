@@ -455,6 +455,26 @@
       "final_message": "80bde8a37b7ea30153a2b17a5528591efa3cdc6a",
       "deleted": [],
       "skipped": []
+    },
+    "foundation-strategy": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "foundation-strategy__auto001",
+      "ended": "ok",
+      "reward": 0.8884,
+      "tree": "778cd78f86613ee68c839cb6afbef6d1084528bd",
+      "files": {
+        "constraint_register.xlsx": "12d710be4ceb32fe309a7d39f997c24fd75cc750",
+        "ground_improvement_plan.json": "efc6a91df4020f9df09cb4d2be0aa8b92d4b82f5",
+        "design_basis.md": "b03e3f2748c2db58aa2265f7f29f5bc1be07d4f3",
+        "foundation_schedule.xlsx": "d5363a83f0c9edebab164ed6c5440fdf5aff576f",
+        "foundation_geometry.json": "bfcad5aba941c97d8f885afdb08ea4b3ec364c28",
+        "submission.zip": "f67cf62577a796ec2451cfd065dd446911d30452",
+        "foundation_feasibility_matrix.md": "df4477b77c660af72e37566ef43b21afdd16a126"
+      },
+      "final_message": "9502fb944ddb3515f9b9721e648774ded9f7e562",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
