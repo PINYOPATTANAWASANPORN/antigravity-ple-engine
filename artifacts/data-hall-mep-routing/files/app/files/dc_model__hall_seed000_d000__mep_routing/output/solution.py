@@ -36,6 +36,12 @@ def create_model(out_path):
     storey = model.create_entity("IfcBuildingStorey", GlobalId=ifcopenshell.guid.new(), Name="Ground Floor", Elevation=0.0)
     space = model.create_entity("IfcSpace", GlobalId=ifcopenshell.guid.new(), Name="Data Hall", LongName="Main Data Hall (~27x21m)")
 
+    # Spatial aggregation hierarchy
+    model.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), RelatingObject=project, RelatedObjects=[site])
+    model.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), RelatingObject=site, RelatedObjects=[building])
+    model.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), RelatingObject=building, RelatedObjects=[storey])
+    model.create_entity("IfcRelAggregates", GlobalId=ifcopenshell.guid.new(), RelatingObject=storey, RelatedObjects=[space])
+
     def add_containment(container, element):
         rel = model.create_entity("IfcRelContainedInSpatialStructure",
             GlobalId=ifcopenshell.guid.new(),
@@ -43,8 +49,6 @@ def create_model(out_path):
             RelatedElements=[element]
         )
         return rel
-
-    add_containment(storey, space)
     
     Lx, Ly, Lz = 27000.0, 21000.0, 4000.0
 
