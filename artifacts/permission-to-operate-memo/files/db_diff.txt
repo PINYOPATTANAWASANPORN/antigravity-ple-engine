@@ -1,0 +1,3 @@
+
+=== openproject: work_packages ===
++ project: DER Program Backlog Review | subject: Corwyn Office Complex PV Permission to Operate Determination | status: Withheld / Open Pending | description: Determination: Permission to Operate is withheld for 08/04/2025 on the record as it stands. Prerequisite before PTO can issue: Corwyn Realty Partners' signature of a written amendment under section 12.1 permitting pre-PTO energization must be settled, followed by Distribution Operations switching order and live telemetry verification at SCADA display.
