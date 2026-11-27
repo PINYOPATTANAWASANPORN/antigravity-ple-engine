@@ -1,0 +1,8 @@
+=== openproject: work_packages ===
++ id: 44 | subject: Respond to the Feeder ALN-108 pre-application request | status_id: 5 (Closed) | status: Closed | updated_at: 2025-07-14
+
+=== openproject: journals ===
++ id: 102 | journable_id: 44 | notes: Withholding confirmation of the available capacity figure requested by Northline Renewables on ALN-108 as of 07/14/2025. Assigned Distribution Planning follow-up action on Feeder ALN-108 required by the response for hosting capacity refresh under RA-2025-07-01 section 3.7.
+
+=== nextcloud: oc_filecache ===
++ storage: 1 | path: files/Correspondence/ALN-108_PreApplication_Response.docx | name: ALN-108_PreApplication_Response.docx | mimetype: application/vnd.openxmlformats-officedocument.wordprocessingml.document | size: 15420

@@ -353,6 +353,22 @@
       "final_message": "fa6ef676dc8b586036d4cd3562594f15063a76d6",
       "deleted": [],
       "skipped": []
+    },
+    "pre-application-capacity-response": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "pre-application-capacity-response__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "16abb1de42fcc97ccba39956fd86a30ec7373458",
+      "files": {
+        "db_diff.txt": "cfb051439108af7f4eec9f3ccf09a4eb1d6dfb84",
+        "ALN-108_PreApplication_Response.pdf.txt": "ca907d6553fddd04ebd4bac8dda4b3aa66bcedcb",
+        "ALN-108_PreApplication_Response.docx": "e6582d36a1cc13e60650349a9b793aa0782b8c11"
+      },
+      "final_message": "ca907d6553fddd04ebd4bac8dda4b3aa66bcedcb",
+      "deleted": [],
+      "skipped": []
     }
   }
 }
