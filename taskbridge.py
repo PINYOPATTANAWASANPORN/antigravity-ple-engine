@@ -33,6 +33,9 @@ your submission.
 
 from __future__ import annotations
 
+import os
+os.environ.setdefault("PYTHONPYCACHEPREFIX", "/tmp/pycache")
+
 import asyncio
 import base64
 import contextlib
