@@ -423,6 +423,22 @@
       "final_message": "dd58884c3627f2601d883819667e147bb61c1453",
       "deleted": [],
       "skipped": []
+    },
+    "les-mesh-resolution": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "run": "antigravity-ple-engine-20261121-234410",
+      "trial": "les-mesh-resolution__auto001",
+      "ended": "ok",
+      "reward": 1.0,
+      "tree": "04f9449b2b55c2effb2b299e1e76f392e87289eb",
+      "files": {
+        "FINAL_MESSAGE.md": "5208fa70e305abd0c23ec71a41a83138163a1c03",
+        "CFDME-2025-041_resolution_note_revA.docx": "aafed46a06a83fc0eed8228fdeb976d5bdd144da",
+        "CFDME-2025-041_resolution_note_revA.pdf.txt": "3c67c44c1830f0d7f4920ea4d7659c6446456d2e"
+      },
+      "final_message": "5208fa70e305abd0c23ec71a41a83138163a1c03",
+      "deleted": [],
+      "skipped": []
     }
   }
 }

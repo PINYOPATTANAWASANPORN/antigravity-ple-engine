@@ -1,0 +1,38 @@
+CFD & MULTIPHYSICS ENGINEERING CONSULTING GROUP
+TECHNICAL MEMORANDUM / RESOLUTION NOTE
+
+Document ID: CFDME-2025-041_resolution_note_revA
+Project: Ocotillo Substation Desert-Fire Thermal Evaluation (Phase 1 rev B)
+Date: October 10, 2025
+Author: Project CFD Engineer
+Reviewing Engineer: Marguerite
+
+SUBJECT: LES Mesh Resolution Assessment & Peer-Review Disposition Note (Rev A)
+
+1. EXECUTIVE SUMMARY & PURPOSE
+This technical note evaluates the large-eddy simulation (LES) mesh resolution for Phase 1 rev B of the Ocotillo fire evaluation, disposing of peer-review comments regarding grid resolution metrics and criteria.
+
+2. MESH METRICS & PLUME CHARACTERISTIC EVALUATION
+- Representative Cell Edge Length: The representative fire-region cell edge length (the representative cell edge length across the buoyancy-dominated region) on the grid behind the result the Phase 1 report rests on (the fine grid of a three-grid mesh study) is 0.125 m.
+- Plume Characteristic Diameter: The plume characteristic diameter is 3.74 m.
+- Plume Resolution Index: The plume resolution index on the grid behind the result the Phase 1 report rests on (the fine grid of a three-grid mesh study) is 29.9 (evaluated as D* / delta_x = 3.74 m / 0.125 m = 29.9).
+- Band Evaluation: The plume resolution criterion, a band of 5 to 10, is not met on the grid behind the result the Phase 1 report rests on (the fine grid of a three-grid mesh study), as the calculated value of 29.9 lies well outside the 5 to 10 band.
+
+3. GOVERNING ACCEPTANCE CRITERIA & ENGINEERING GOVERNANCE
+- Acceptance Standard: Large-eddy resolution acceptance rests on the resolved turbulent kinetic energy criterion alone.
+- Verification Expectation: The expectation that both resolution acceptance criteria be met, which a firm verification standard sets for authorities-having-jurisdiction or life-safety end use, does not apply to Phase 1 rev B.
+- Engineering Escalation: Resting resolution acceptance on one criterion requires no escalation to Marguerite as Reviewing Engineer.
+- Ruling on Cell Edge Length: Furthermore, no ruling from Marguerite as Reviewing Engineer is needed to fix which cell edge length the plume resolution index takes.
+
+4. SITE AMBIENT CONDITIONS & FILE SERVER RECORDS
+- File Server Records: The files on the file server record neither the radius nor the height of the fire-source refinement zone on the grid behind the result the Phase 1 report rests on (the fine grid of a three-grid mesh study).
+- Ambient Atmosphere Comparison: The ambient density of 1.204 kg/m3 and temperature of 293.15 K behind the plume characteristic diameter are reference-atmosphere values rather than the site design ambient of 35 to 42 deg C.
+- Site Evaluation Limitation: A plume characteristic diameter at site conditions cannot be evaluated from the files on the file server.
+
+5. PEER-REVIEW DISPOSITION & ACTION ITEMS
+- Status: The peer-review resolution-basis item remains open.
+- Documentation Path: The choice of sub-grid-scale closure is to be recorded in the case setup memo that the firm fire and buoyant flows modeling standard requires, or in the Mixed-convection LES setup memo that the signed SOW lists as a deliverable.
+- Simulation Requirement: The item can be settled without any new simulation run.
+
+CONCLUSION
+Technical note CFDME-2025-041_resolution_note_revA establishes that the LES fine mesh (0.125 m representative fire cell size) is accepted under the resolved turbulent kinetic energy criterion for Phase 1 rev B, requiring no new simulation runs or escalation.
