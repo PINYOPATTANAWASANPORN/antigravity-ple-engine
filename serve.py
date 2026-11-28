@@ -355,7 +355,7 @@ for rt in roots:
         dns[:] = [d for d in sorted(dns) if d not in SKIP and not d.startswith('.ple')]
         for fn in sorted(fns):
             ap = os.path.abspath(os.path.join(dp, fn))
-            if ap in seen_abs or ap.startswith('/tmp/'):
+            if ap in seen_abs or ap.startswith(os.path.abspath(OUT_DIR)) or ap.startswith('/tmp/pycache'):
                 continue
             seen_abs.add(ap)
             try:
@@ -1153,7 +1153,7 @@ for rt in roots:
         dirnames[:] = [d for d in dirnames if d.lower() not in SKIP_DIRS]
         for fn in sorted(filenames):
             p = os.path.abspath(os.path.join(dirpath, fn))
-            if p in seen or p.startswith('/tmp/'):
+            if p in seen or p.startswith(os.path.abspath(AGY_DIR)) or p.startswith('/tmp/pycache'):
                 continue
             seen.add(p)
             low = fn.lower()
@@ -1237,7 +1237,7 @@ for rt in roots:
         dns[:] = [d for d in dns if d.lower() not in SKIP_DIRS]
         for fn in fns:
             ap = os.path.abspath(os.path.join(dp, fn))
-            if ap.startswith('/tmp/'):
+            if ap.startswith(os.path.abspath(agy_dir)) or ap.startswith('/tmp/pycache'):
                 continue
             low = fn.lower()
             is_deliv = (
