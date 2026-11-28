@@ -133,7 +133,7 @@ Pre-installed Antigravity deterministic solvers are available in `/tmp/agy_ple/`
     + """
 
 MANDATORY DISCOVERY & PLANNING PROTOCOL:
-1. Review the Pre-Flight Corpus Digest provided in the prompt. Use `bash` / `read_file` (and `mcp_search`/`mcp_call` if MCP servers are present) to inspect full details of critical specs, RFIs, addenda, templates, drawings (`.dxf`/`.pdf`), and `.ifc` models.
+1. Review the Pre-Flight Corpus Digest provided in the prompt. Use `bash`, `read_file`, and `view_image` (CRITICAL: whenever `.png`/`.jpg` engineering drawings like `A-101.png`, `E-101.png`, `M-101.png` exist, call `view_image` to visually inspect dimensions, grid lines, legends, schedules, and routing zones!) plus `mcp_search`/`mcp_call` if MCP servers are present.
 2. Output a Corpus-Grounded Engineering Execution Plan containing:
    - TASK MODE: Explicitly classify whether each check is `VERIFICATION` (auditing an existing design -> use exact code limit, epsilon = 0) or `SIZING/OPTIMIZATION` (selecting new member/cable/pipe sizes -> use `OptimizationGuardband` safety margins: DCR <= 0.985, VD <= 2.92% individual / 4.92% combined, thermal ampacity <= 0.975, falling back to <= 1.000 only if no catalog item meets the guardband).
    - DELIVERABLE SCHEMAS: Exact output file paths, exact template sheet names & exact verbatim column headers (NEVER rename template headers!).
@@ -156,7 +156,7 @@ MANDATORY ENGINEERING EXECUTION RULES:
 3. DOUBLE-LOCK `constraint_register.xlsx` (WHEN REQUIRED): Cross-check `/tmp/agy_ple/CANDIDATE_RULES.json` against every corpus document so 100% of genuine quantitative rules (both hard safety gates and real corpus design/cost rules) are included with concrete numeric `value`, `unit`, and real corpus document names (`precision >= 0.80`, `recall_hard = 1.0`).
 4. DETERMINISTIC KERNEL, 3D HANAN MEP ROUTING & SIZING GUARDBANDS:
    - Import `/tmp/agy_ple/engineering_kernel.py` for ACI 318 (punching, flexure, Ch.17 anchors), AISC 360/341 (LTB, bolts J3.2, block shear Ubs=0.5/1.0, weld, prying + combined tension/shear, SCWB 1.1*Ry*Fy*Z), ASCE 7 (ELF, Fpx bounds, Omega_0 collectors, additive-only rigid torsion, SDI roof deck 0.9D+1.0W LRFD vs 0.6D+0.6W ASD), Geotech (alpha/beta piles, retaining wall kern e<=B/6, primary+secondary consolidation, spillway weir), Electrical (Neher-McGrath mutual heating, cable pulling SWBP, NEC 125% continuous + 75C terminal + 3%/5% combined VD + 110.26 + SCCR, IEEE 80, IEEE 485), Mechanical/Fire (Data-Center PCW flush velocity tiers, 25-yr cooling tower blowdown B=E/(CoC-1)-D & NIST HB 135 UPV*, pump NPSHa, psychrometrics, valve authority, ASME B31.3 expansion loop, NFPA 13 hose stream + hydrant curve), and Fab/Hospital/School (ISO 14644 / ASHRAE 170 orifice Delta-P, IBC egress).
-   - For 3D MEP routing (`solution.py` or `.ifc`), import `HananGrid3DRouter`, `OrientedBox3D`, `make_nec_110_26_clearance_zones`, `make_nfpa13_sprinkler_clearance_box`, and `IFC4PureValidator` from `/tmp/agy_ple/spatial_ifc_engine.py`: inject exact port coordinates (0.000 mm error), apply offset/rotation transforms (`OrientedBox3D.from_yaw_deg`), inflate obstacles by `OD/2 + insulation + clearance + hanger`, and verify 100% terminal connectivity and zero clashes!
+   - For 3D MEP routing (`solution.py` or `.ifc`), first inspect all `.png` drawing sheets via `view_image` to read exact hall dimensions, grid coordinates, equipment locations, and clearances. You may use `HananGrid3DRouter`, `OrientedBox3D`, and `IFC4PureValidator` from `/tmp/agy_ple/spatial_ifc_engine.py` while computing/verifying routes, **CRITICAL STANDALONE RULE:** if a deliverable is a `.py` script (such as `output/solution.py`), the grader runs `output/solution.py` in a CLEAN container WITHOUT `/tmp/agy_ple/`! Therefore `output/solution.py` MUST be 100% self-contained (inline any routing/geometry helpers or calculated coordinates directly inside `output/solution.py`, NEVER `import engineering_kernel` or `import spatial_ifc_engine` inside a deliverable `.py` file!), and test-run `python3 output/solution.py` yourself via `bash` to verify `output/model.ifc` is generated cleanly with zero clashes!
    - Apply `OptimizationGuardband` (`mode="sizing"`) ONLY when selecting new sizes for cost/weight optimization (`O'`), and use exact unbuffered limits (`mode="verification"`, `epsilon=0`) when auditing Pass/Fail compliance of an existing design!
 5. ZERO-TRUST SELF-VERIFICATION: Run `ZeroTrustVerificationKernel` checks (equilibrium Sum F=0 / Sum M=0, KCL/flow/energy conservation, perturbation monotonicity, zero `NaN`/`Inf`, valid `.xlsx`/`.dxf`/`.ifc`/`.docx`/`.pdf`/`.zip`).
 When finished, reply without tool calls with a crisp PE summary covering: (a) exact deliverable paths, (b) key numerical results & DCRs, (c) governing codes/clauses & verbatim values, and (d) superseded documents or rejected Tier-5 requests."""
@@ -215,7 +215,12 @@ TOOLS = [
         "Run a bash command (120 s limit) and return its exit code and output.",
         command="string",
     ),
-    tool("read_file", "Read a text file.", path="string"),
+    tool("read_file", "Read a UTF-8 text file.", path="string"),
+    tool(
+        "view_image",
+        "Load a PNG, JPEG, or WEBP drawing/diagram image from the container so you can inspect it visually.",
+        path="string",
+    ),
     tool(
         "write_file",
         "Create or overwrite a file; parent folders are created.",
@@ -223,7 +228,7 @@ TOOLS = [
         content="string",
     ),
 ]
-READ_ONLY = TOOLS[:2]
+READ_ONLY = TOOLS[:3]
 MCP_TOOLS = [
     tool(
         "mcp_search",
@@ -542,6 +547,11 @@ async def run_tool(session, fn, mcp_state=None):
       path = args["path"]
       raw = await session.read_file(path)
       ext = pathlib.Path(path).suffix.lower()
+      if ext in {".png", ".jpg", ".jpeg", ".webp"}:
+        return (
+            f"error: {path} is an image ({len(raw)} bytes). Call `view_image`"
+            f" with path={path!r} to inspect it visually!"
+        )
       if (
           ext
           in {
@@ -551,9 +561,6 @@ async def run_tool(session, fn, mcp_state=None):
               ".pdf",
               ".zip",
               ".docx",
-              ".png",
-              ".jpg",
-              ".jpeg",
               ".bin",
           }
           or b"\x00" in raw[:1024]
@@ -563,6 +570,27 @@ async def run_tool(session, fn, mcp_state=None):
             "Use bash with Python (e.g. fitz, openpyxl, zipfile) to inspect it."
         )
       return clip(raw.decode("utf-8", "replace"))
+    if name == "view_image":
+      path = args["path"]
+      raw = await session.read_file(path)
+      if len(raw) > 8_500_000:
+        return f"error: {path} is {len(raw)} bytes (>8.5 MB); downsample it via Python PIL in bash first."
+      ext = pathlib.Path(path).suffix.lower()
+      mime = {
+          ".png": "image/png",
+          ".jpg": "image/jpeg",
+          ".jpeg": "image/jpeg",
+          ".webp": "image/webp",
+      }.get(ext, "image/png")
+      b64 = base64.b64encode(raw).decode("ascii")
+      return (
+          f"loaded image {path} ({len(raw)} bytes, {mime})",
+          {
+              "type": "image_url",
+              "path": path,
+              "data_url": f"data:{mime};base64,{b64}",
+          },
+      )
     if name == "write_file":
       return (
           f"wrote {await session.write_file(args['path'], args['content'])}"
@@ -660,41 +688,52 @@ async def read_project_state_note(session) -> str:
   return ""
 
 
+def _msg_chars(m) -> int:
+  c = m.get("content")
+  if isinstance(c, str):
+    return len(c)
+  if isinstance(c, list):
+    return sum(len(str(p.get("text") or "")) + (len(str(p.get("image_url", {}).get("url", ""))) // 8) for p in c if isinstance(p, dict))
+  return 0
+
+
 async def shorten(session, messages):
-  """Truncates the older half of long tool results and re-injects PROJECT_STATE."""
+  """Truncates older long tool results and old image blocks, re-injecting PROJECT_STATE."""
   long = [
       n
       for n, m in enumerate(messages)
-      if m.get("role") == "tool" and len(str(m.get("content") or "")) > 2 * CUT_KEEP
+      if (m.get("role") == "tool" and len(str(m.get("content") or "")) > 2 * CUT_KEEP)
+      or (m.get("role") == "user" and isinstance(m.get("content"), list))
   ]
   if not long:
     return False
   cut = long[: max(1, len(long) // 2)]
   for n in cut:
-    messages[n]["content"] = (
-        str(messages[n]["content"])[:CUT_KEEP]
-        + "\n[... cut to save context; see /tmp/agy_ple/PROJECT_STATE.json or re-read if needed]"
-    )
+    if isinstance(messages[n].get("content"), list):
+      messages[n]["content"] = "[... earlier drawing image compacted to save context; see /tmp/agy_ple/PROJECT_STATE.json]"
+    else:
+      messages[n]["content"] = (
+          str(messages[n]["content"])[:CUT_KEEP]
+          + "\n[... cut to save context; see /tmp/agy_ple/PROJECT_STATE.json or re-read if needed]"
+      )
   state_note = await read_project_state_note(session)
-  if state_note and messages[-1].get("role") == "tool":
+  if state_note and messages[-1].get("role") == "tool" and isinstance(messages[-1].get("content"), str):
     messages[-1]["content"] = str(messages[-1]["content"]) + state_note
-  await session.log(f"context full: cut {len(cut)} old tool results")
+  await session.log(f"context full: cut {len(cut)} old tool/image items")
   return True
 
 
 async def checkpoint_compact(session, messages, max_chars=COMPACT_TRIGGER_CHARS):
-  """Batch-compacts older tool outputs ONLY at high-water checkpoints.
-
-  Unlike per-turn sliding window truncation, batch checkpointing keeps the
-  conversation prefix 100% immutable for 10-15 consecutive turns, preserving
-  high prompt-cache hit rates while re-anchoring `PROJECT_STATE.json`.
-  """
-  total = sum(len(str(m.get("content") or "")) for m in messages)
+  """Batch-compacts older tool outputs and old image blocks ONLY at high-water checkpoints."""
+  total = sum(_msg_chars(m) for m in messages)
   if total <= max_chars or len(messages) <= 10:
     return
   trimmed = 0
   for m in messages[2:-6]:
-    if m.get("role") == "tool":
+    if m.get("role") == "user" and isinstance(m.get("content"), list):
+      m["content"] = "[... checkpoint-compacted earlier image; consult /tmp/agy_ple/PROJECT_STATE.json]"
+      trimmed += 1
+    elif m.get("role") == "tool":
       c = str(m.get("content") or "")
       if len(c) > CUT_KEEP:
         m["content"] = (
@@ -704,9 +743,9 @@ async def checkpoint_compact(session, messages, max_chars=COMPACT_TRIGGER_CHARS)
         trimmed += 1
   if trimmed > 0:
     state_note = await read_project_state_note(session)
-    if state_note and messages[-1].get("role") == "tool":
+    if state_note and messages[-1].get("role") == "tool" and isinstance(messages[-1].get("content"), str):
       messages[-1]["content"] = str(messages[-1]["content"]) + state_note
-    await session.log(f"checkpoint_compact: trimmed {trimmed} older tool outputs")
+    await session.log(f"checkpoint_compact: trimmed {trimmed} older items")
 
 
 def conversation(system, session, prompt):
@@ -758,7 +797,15 @@ async def agent(
       continue
     except openai_mod.APIError as exc:
       err_low = str(exc).lower()
-      if getattr(exc, "status_code", None) == 400:
+      if getattr(exc, "status_code", None) in (400, 422):
+        if any(isinstance(m.get("content"), list) for m in messages) and (
+            "image" in err_low or "vision" in err_low or "multimodal" in err_low or "content" in err_low
+        ):
+          for m in messages:
+            if m.get("role") == "user" and isinstance(m.get("content"), list):
+              m["content"] = "[Endpoint does not support multimodal image_url; inspect PNG drawings via Python PIL/OCR in bash instead.]"
+          await session.log("endpoint rejected image_url; stripped image blocks and retrying")
+          continue
         if use_effort and ("reasoning_effort" in err_low or "reasoning" in err_low):
           use_effort = False
           await session.log("endpoint rejected reasoning_effort; retrying without it")
@@ -815,11 +862,17 @@ async def agent(
       continue
     nudges, head = 0, ""
     messages.append(turn)
+    pending_images = []
     for call in turn["tool_calls"]:
       await session.log(
           f"{call['function']['name']} {call['function']['arguments'][:200]}"
       )
-      content = await run_tool(session, call["function"], mcp_state=mcp_state)
+      res_tool = await run_tool(session, call["function"], mcp_state=mcp_state)
+      if isinstance(res_tool, tuple):
+        content, img_meta = res_tool
+        pending_images.append(img_meta)
+      else:
+        content = res_tool
       messages.append(
           {"role": "tool", "tool_call_id": call["id"], "content": content}
       )
@@ -827,6 +880,12 @@ async def agent(
     if rem_now is not None:
       mins_left = max(0, int((rem_now - until) // 60))
       messages[-1]["content"] += f"\n[{mins_left} minutes left for this step]"
+    if pending_images:
+      img_parts = []
+      for im in pending_images[:4]:
+        img_parts.append({"type": "text", "text": f"Attached image `{im['path']}`:"})
+        img_parts.append({"type": "image_url", "image_url": {"url": im["data_url"]}})
+      messages.append({"role": "user", "content": img_parts})
     gc.collect()
 
 
@@ -923,6 +982,8 @@ def inspect_py_bytes(data, label, lines, fails):
         fails.append(f"[AUTO-AUDIT FAIL] {label} has Python SyntaxError: {e}")
     if nlines < 10:
         fails.append(f"[AUTO-AUDIT FAIL] {label} has only {nlines} lines (likely stub script).")
+    if re.search(r'\b(engineering_kernel|spatial_ifc_engine|/tmp/agy_ple)\b', txt):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} references `/tmp/agy_ple` or `spatial_ifc_engine`/`engineering_kernel`! Deliverable `.py` scripts run in a clean grader container and MUST be 100% self-contained with zero `/tmp/agy_ple` imports!")
 
 def inspect_ifc_bytes(data, label, lines, fails):
     txt = data.decode('utf-8', 'ignore')
