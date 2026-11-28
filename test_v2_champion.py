@@ -425,16 +425,72 @@ DATA;
 #2=IFCSITE('1YvctVUKr0kugbFTf53O9L',$,'Site',$,$,$,$,$,.ELEMENT.,$,$,$,$,$);
 #3=IFCBUILDING('2YvctVUKr0kugbFTf53O9L',$,'Bldg',$,$,$,$,$,.ELEMENT.,$,$,$);
 #4=IFCBUILDINGSTOREY('3YvctVUKr0kugbFTf53O9L',$,'L1',$,$,$,$,$,.ELEMENT.,0.0);
-#5=IFCPIPESEGMENT('4YvctVUKr0kugbFTf53O9L',$,'CW-1',$,$,#4,$,$,$);
+#6=IFCPRODUCTDEFINITIONSHAPE($,$,());
+#5=IFCPIPESEGMENT('4YvctVUKr0kugbFTf53O9L',$,'CW-1',$,$,#4,#6,$,$);
 ENDSEC;
 END-ISO-10303-21;"""
         v_ok = IFC4PureValidator.validate_ifc_text(valid_ifc)
         self.assertTrue(v_ok["valid"], msg=str(v_ok["errors"]))
 
-        broken_ifc = valid_ifc.replace("#4,$,$,$", "#999,$,$,$").replace("IFCBUILDINGSTOREY", "IFCWALL")
+        # Verify physical elements missing 3D Representation ($) are caught!
+        no_3d_ifc = valid_ifc.replace("#4,#6,$,$", "#4,$,$,$")
+        v_no_3d = IFC4PureValidator.validate_ifc_text(no_3d_ifc)
+        self.assertFalse(v_no_3d["valid"])
+        self.assertEqual(v_no_3d["missing_representation_count"], 1)
+
+        broken_ifc = valid_ifc.replace("#4,#6,$,$", "#999,#6,$,$").replace("IFCBUILDINGSTOREY", "IFCWALL")
         v_bad = IFC4PureValidator.validate_ifc_text(broken_ifc)
         self.assertFalse(v_bad["valid"])
         self.assertGreaterEqual(len(v_bad["errors"]), 2)
+
+        # Verify pure-stdlib `crop_png_region` across PNG scanline filters (Sub/Up/Paeth)
+        import struct
+        import zlib
+        from spatial_ifc_engine import crop_png_region
+
+        def _make_test_png(path: str):
+            w, h, bpp = 8, 6, 4
+            scan = bytearray()
+            prev = bytearray(w * bpp)
+            for r in range(h):
+                raw_row = bytearray(((r * 31 + c * 17 + k * 7) & 0xFF) for c in range(w) for k in range(bpp))
+                ftype = r % 5  # exercises filters 0, 1, 2, 3, 4!
+                enc = bytearray([ftype])
+                for i in range(w * bpp):
+                    a = raw_row[i - bpp] if i >= bpp else 0
+                    b = prev[i]
+                    c = prev[i - bpp] if i >= bpp else 0
+                    if ftype == 0:
+                        enc.append(raw_row[i])
+                    elif ftype == 1:
+                        enc.append((raw_row[i] - a) & 0xFF)
+                    elif ftype == 2:
+                        enc.append((raw_row[i] - b) & 0xFF)
+                    elif ftype == 3:
+                        enc.append((raw_row[i] - ((a + b) >> 1)) & 0xFF)
+                    else:
+                        p = a + b - c
+                        pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                        pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                        enc.append((raw_row[i] - pr) & 0xFF)
+                scan.extend(enc)
+                prev = raw_row
+
+            def _ck(ct: bytes, d: bytes) -> bytes:
+                return struct.pack(">I", len(d)) + ct + d + struct.pack(">I", zlib.crc32(ct + d) & 0xFFFFFFFF)
+
+            ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+            with open(path, "wb") as fp:
+                fp.write(b"\x89PNG\r\n\x1a\n" + _ck(b"IHDR", ihdr) + _ck(b"IDAT", zlib.compress(bytes(scan))) + _ck(b"IEND", b""))
+
+        with tempfile.TemporaryDirectory() as tmpd:
+            src_p = os.path.join(tmpd, "src.png")
+            dst_p = os.path.join(tmpd, "crop.png")
+            _make_test_png(src_p)
+            info = crop_png_region(src_p, dst_p, 0.25, 0.0, 0.75, 0.5)
+            self.assertEqual(info["dst_size"], (4, 3))
+            self.assertTrue(os.path.isfile(dst_p))
+            self.assertEqual(open(dst_p, "rb").read(8), b"\x89PNG\r\n\x1a\n")
 
 
 class TestV2ServeHarnessAndKitCompliance(unittest.TestCase):

@@ -156,7 +156,7 @@ MANDATORY ENGINEERING EXECUTION RULES:
 3. DOUBLE-LOCK `constraint_register.xlsx` (WHEN REQUIRED): Cross-check `/tmp/agy_ple/CANDIDATE_RULES.json` against every corpus document so 100% of genuine quantitative rules (both hard safety gates and real corpus design/cost rules) are included with concrete numeric `value`, `unit`, and real corpus document names (`precision >= 0.80`, `recall_hard = 1.0`).
 4. DETERMINISTIC KERNEL, 3D HANAN MEP ROUTING & SIZING GUARDBANDS:
    - Import `/tmp/agy_ple/engineering_kernel.py` for ACI 318 (punching, flexure, Ch.17 anchors), AISC 360/341 (LTB, bolts J3.2, block shear Ubs=0.5/1.0, weld, prying + combined tension/shear, SCWB 1.1*Ry*Fy*Z), ASCE 7 (ELF, Fpx bounds, Omega_0 collectors, additive-only rigid torsion, SDI roof deck 0.9D+1.0W LRFD vs 0.6D+0.6W ASD), Geotech (alpha/beta piles, retaining wall kern e<=B/6, primary+secondary consolidation, spillway weir), Electrical (Neher-McGrath mutual heating, cable pulling SWBP, NEC 125% continuous + 75C terminal + 3%/5% combined VD + 110.26 + SCCR, IEEE 80, IEEE 485), Mechanical/Fire (Data-Center PCW flush velocity tiers, 25-yr cooling tower blowdown B=E/(CoC-1)-D & NIST HB 135 UPV*, pump NPSHa, psychrometrics, valve authority, ASME B31.3 expansion loop, NFPA 13 hose stream + hydrant curve), and Fab/Hospital/School (ISO 14644 / ASHRAE 170 orifice Delta-P, IBC egress).
-   - For 3D MEP routing (`solution.py` or `.ifc`), first inspect all `.png` drawing sheets via `view_image` to read exact hall dimensions, grid coordinates, equipment locations, and clearances. You may use `HananGrid3DRouter`, `OrientedBox3D`, and `IFC4PureValidator` from `/tmp/agy_ple/spatial_ifc_engine.py` while computing/verifying routes, **CRITICAL STANDALONE RULE:** if a deliverable is a `.py` script (such as `output/solution.py`), the grader runs `output/solution.py` in a CLEAN container WITHOUT `/tmp/agy_ple/`! Therefore `output/solution.py` MUST be 100% self-contained (inline any routing/geometry helpers or calculated coordinates directly inside `output/solution.py`, NEVER `import engineering_kernel` or `import spatial_ifc_engine` inside a deliverable `.py` file!), and test-run `python3 output/solution.py` yourself via `bash` to verify `output/model.ifc` is generated cleanly with zero clashes!
+   - For 3D MEP routing / BIM authoring (`solution.py` or `.ifc`), first inspect all `.png` drawing sheets via `view_image` (if `PIL` is absent and you want to zoom into fine schedule/section text, call `spatial_ifc_engine.crop_png_region(src_png, '/tmp/crop.png', x0_frac, y0_frac, x1_frac, y1_frac)` and then `view_image('/tmp/crop.png')`!). Consult `IFC4SolidModelHelper`, `HananGrid3DRouter`, `OrientedBox3D`, and `audit_ifc_file` in `/tmp/agy_ple/spatial_ifc_engine.py`: EVERY physical `IfcElement` and EVERY routed segment MUST have explicit 3D `ObjectPlacement` AND 3D `Representation` (`IfcProductDefinitionShape` -> `IfcShapeRepresentation('Body','SweptSolid')` -> `IfcExtrudedAreaSolid` with 2D `IfcRectangleProfileDef`/`IfcCircleProfileDef`), exact prescribed IFC4 classes/`PredefinedType`/`ObjectType`, and all required `Pset_*` property sets, validated with `ifcopenshell.validate(..., express_rules=True)`! **CRITICAL STANDALONE RULE:** if a deliverable is a `.py` script (such as `output/solution.py`), the grader runs `output/solution.py` in a CLEAN container WITHOUT `/tmp/agy_ple/`! Therefore `output/solution.py` MUST be 100% self-contained (inline your IFC solid/placement/routing helpers directly inside `output/solution.py`, NEVER `import engineering_kernel` or `import spatial_ifc_engine` inside `output/solution.py`), and test-run `python3 output/solution.py /tmp/test_model.ifc` (keep test `.ifc` files in `/tmp/`, not unrequested in `output/`!).
    - Apply `OptimizationGuardband` (`mode="sizing"`) ONLY when selecting new sizes for cost/weight optimization (`O'`), and use exact unbuffered limits (`mode="verification"`, `epsilon=0`) when auditing Pass/Fail compliance of an existing design!
 5. ZERO-TRUST SELF-VERIFICATION: Run `ZeroTrustVerificationKernel` checks (equilibrium Sum F=0 / Sum M=0, KCL/flow/energy conservation, perturbation monotonicity, zero `NaN`/`Inf`, valid `.xlsx`/`.dxf`/`.ifc`/`.docx`/`.pdf`/`.zip`).
 When finished, reply without tool calls with a crisp PE summary covering: (a) exact deliverable paths, (b) key numerical results & DCRs, (c) governing codes/clauses & verbatim values, and (d) superseded documents or rejected Tier-5 requests."""
@@ -972,7 +972,7 @@ def inspect_md_bytes(data, label, lines, fails):
     if bm and ('spec' in label.lower() or '26' in label.lower()):
         fails.append(f"[AUTO-AUDIT FAIL] {label} contains unresolved specification choice brackets '{bm.group(0)}'.")
 
-def inspect_py_bytes(data, label, lines, fails):
+def inspect_py_bytes(data, label, lines, fails, disk_path=None):
     txt = data.decode('utf-8', 'ignore')
     nlines = len(txt.splitlines())
     lines.append(f"  PY [{label}]: {len(txt)} chars, {nlines} lines")
@@ -984,15 +984,38 @@ def inspect_py_bytes(data, label, lines, fails):
         fails.append(f"[AUTO-AUDIT FAIL] {label} has only {nlines} lines (likely stub script).")
     if re.search(r'\b(engineering_kernel|spatial_ifc_engine|/tmp/agy_ple)\b', txt):
         fails.append(f"[AUTO-AUDIT FAIL] {label} references `/tmp/agy_ple` or `spatial_ifc_engine`/`engineering_kernel`! Deliverable `.py` scripts run in a clean grader container and MUST be 100% self-contained with zero `/tmp/agy_ple` imports!")
+    elif disk_path and os.path.basename(disk_path) == 'solution.py' and 'ifcopenshell' in txt:
+        import subprocess
+        tmp_ifc = '/tmp/agy_audit_solution.ifc'
+        try:
+            if os.path.exists(tmp_ifc):
+                os.remove(tmp_ifc)
+            clean_env = {k: v for k, v in os.environ.items() if k != 'PYTHONPATH'}
+            p = subprocess.run(['python3', disk_path, tmp_ifc], env=clean_env, capture_output=True, text=True, timeout=60)
+            if p.returncode != 0:
+                fails.append(f"[AUTO-AUDIT FAIL] Standalone execution `python3 {label} {tmp_ifc}` failed (exit {p.returncode}): {(p.stderr or p.stdout)[-400:]}")
+            elif not os.path.exists(tmp_ifc):
+                fails.append(f"[AUTO-AUDIT FAIL] `python3 {label} {tmp_ifc}` exited 0 but did NOT write `{tmp_ifc}` (`sys.argv[1]`)!")
+            else:
+                with open(tmp_ifc, 'rb') as fh:
+                    inspect_ifc_bytes(fh.read(), f"{label}->{tmp_ifc}", lines, fails, disk_ifc_path=tmp_ifc)
+        except Exception as exc:
+            fails.append(f"[AUTO-AUDIT FAIL] Executing {label} failed: {exc}")
 
-def inspect_ifc_bytes(data, label, lines, fails):
+def inspect_ifc_bytes(data, label, lines, fails, disk_ifc_path=None):
     txt = data.decode('utf-8', 'ignore')
     try:
         import spatial_ifc_engine
-        res = spatial_ifc_engine.IFC4PureValidator.validate_ifc_text(txt)
-        lines.append(f"  IFC [{label}]: {len(data)} bytes, schema={res['schema']}, entities={res['entity_count']}, unique_guids={res['unique_guids']}")
+        if disk_ifc_path and os.path.exists(disk_ifc_path):
+            res = spatial_ifc_engine.audit_ifc_file(disk_ifc_path)
+        else:
+            res = spatial_ifc_engine.IFC4PureValidator.validate_ifc_text(txt, require_3d_representation=True)
+        lines.append(
+            f"  IFC [{label}]: {len(data)} bytes, schema={res['schema']}, entities={res['entity_count']}, "
+            f"unique_guids={res['unique_guids']}, missing_3d={res.get('missing_representation_count', 0)}"
+        )
         if not res['valid']:
-            for err in res['errors'][:5]:
+            for err in res['errors'][:6]:
                 fails.append(f"[AUTO-AUDIT FAIL] {label} IFC validation error: {err}")
         return
     except Exception:
@@ -1164,13 +1187,13 @@ for rt in roots:
                     elif low.endswith('.md'):
                         inspect_md_bytes(raw, fn, lines, fails)
                     elif low.endswith('.ifc'):
-                        inspect_ifc_bytes(raw, fn, lines, fails)
+                        inspect_ifc_bytes(raw, fn, lines, fails, disk_ifc_path=p)
                     elif low.endswith('.docx') and ('output' in p.lower() or dirpath == '.'):
                         inspect_docx_bytes(raw, fn, lines, fails)
                     elif low.endswith('.pdf') and ('output' in p.lower() or '/submission/' in p.lower()):
                         inspect_pdf_bytes(raw, fn, lines, fails)
                     elif low == 'solution.py' or (low.endswith('.py') and '/output/' in p.lower()):
-                        inspect_py_bytes(raw, fn, lines, fails)
+                        inspect_py_bytes(raw, fn, lines, fails, disk_path=p)
 
 uniq_fails = list(dict.fromkeys(fails))
 print('\n'.join(lines[:65]))

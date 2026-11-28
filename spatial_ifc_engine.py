@@ -30,6 +30,8 @@ import dataclasses
 import heapq
 import math
 import re
+import struct
+import zlib
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 Vec3 = Tuple[float, float, float]
@@ -588,15 +590,62 @@ def check_gravity_pipe_slope(
 
 
 class IFC4PureValidator:
-    """Offline Pure-Python STEP / IFC4 Structural, GUID & Spatial Hierarchy Auditor."""
+    """Offline Pure-Python STEP / IFC4 Structural, GUID, Spatial & 3D Solid Auditor."""
 
     STEP_ENTITY_RE = re.compile(r"#(\d+)\s*=\s*([A-Z0-9_]+)\s*\((.*?)\)\s*;", re.S)
     REF_RE = re.compile(r"#(\d+)")
     SCHEMA_RE = re.compile(r"FILE_SCHEMA\s*\(\s*\(\s*'([^']+)'", re.I)
     GUID_FIRST_ARG_RE = re.compile(r"^\s*'([^']*)'")
 
+    PHYSICAL_ELEMENT_TYPES = {
+        "IFCWALL", "IFCWALLSTANDARDCASE", "IFCBEAM", "IFCCOLUMN", "IFCSLAB",
+        "IFCFOOTING", "IFCPIPESEGMENT", "IFCPIPEFITTING", "IFCDUCTSEGMENT",
+        "IFCDUCTFITTING", "IFCCABLECARRIERSEGMENT", "IFCCABLECARRIERFITTING",
+        "IFCFLOWSEGMENT", "IFCFLOWFITTING", "IFCFLOWTERMINAL",
+        "IFCELECTRICDISTRIBUTIONBOARD", "IFCFURNITURE", "IFCSYSTEMFURNITUREELEMENT",
+        "IFCBUILDINGELEMENTPROXY", "IFCELEMENTASSEMBLY", "IFCFIRESUPPRESSIONTERMINAL",
+        "IFCCOVERING", "IFCMEMBER", "IFCPLATE",
+    }
+
+    @staticmethod
+    def _split_top_args(arg_str: str) -> List[str]:
+        parts: List[str] = []
+        buf: List[str] = []
+        depth = 0
+        in_str = False
+        i = 0
+        n = len(arg_str)
+        while i < n:
+            ch = arg_str[i]
+            if in_str:
+                buf.append(ch)
+                if ch == "'":
+                    if i + 1 < n and arg_str[i + 1] == "'":
+                        buf.append("'")
+                        i += 1
+                    else:
+                        in_str = False
+            else:
+                if ch == "'":
+                    in_str = True
+                    buf.append(ch)
+                elif ch == "(":
+                    depth += 1
+                    buf.append(ch)
+                elif ch == ")":
+                    depth = max(0, depth - 1)
+                    buf.append(ch)
+                elif ch == "," and depth == 0:
+                    parts.append("".join(buf).strip())
+                    buf = []
+                else:
+                    buf.append(ch)
+            i += 1
+        parts.append("".join(buf).strip())
+        return parts
+
     @classmethod
-    def validate_ifc_text(cls, text: str) -> Dict[str, Any]:
+    def validate_ifc_text(cls, text: str, require_3d_representation: bool = True) -> Dict[str, Any]:
         errors: List[str] = []
         if "ISO-10303-21;" not in text[:1000]:
             errors.append("Missing ISO-10303-21 STEP header")
@@ -611,11 +660,17 @@ class IFC4PureValidator:
         entities: Dict[int, Tuple[str, str]] = {}
         type_counts: Dict[str, int] = {}
         guids_seen: Dict[str, int] = {}
+        missing_placement: List[str] = []
+        missing_repr: List[str] = []
 
         # Parse DATA section line/statement-wise
         data_idx = text.find("DATA;")
         end_idx = text.rfind("ENDSEC;")
         body = text[data_idx + 5 : end_idx] if (data_idx >= 0 and end_idx > data_idx) else text
+
+        all_guid_types = {
+            "IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE",
+        } | cls.PHYSICAL_ELEMENT_TYPES
 
         for m in cls.STEP_ENTITY_RE.finditer(body):
             eid = int(m.group(1))
@@ -626,13 +681,7 @@ class IFC4PureValidator:
             entities[eid] = (etype, eargs)
             type_counts[etype] = type_counts.get(etype, 0) + 1
 
-            # IfcRoot subclasses start with GlobalId (22-char base64 IFC GUID) when product/spatial
-            if etype in {
-                "IFCPROJECT", "IFCSITE", "IFCBUILDING", "IFCBUILDINGSTOREY", "IFCSPACE",
-                "IFCWALL", "IFCWALLSTANDARDCASE", "IFCBEAM", "IFCCOLUMN", "IFCSLAB",
-                "IFCFOOTING", "IFCPIPESEGMENT", "IFCPIPEFITTING", "IFCDUCTSEGMENT",
-                "IFCCABLECARRIERSEGMENT", "IFCFLOWTERMINAL", "IFCBUILDINGELEMENTPROXY",
-            }:
+            if etype in all_guid_types:
                 gm = cls.GUID_FIRST_ARG_RE.match(eargs)
                 if not gm or not gm.group(1):
                     errors.append(f"#{eid} ({etype}) has empty/missing GlobalId")
@@ -641,6 +690,23 @@ class IFC4PureValidator:
                     if gid in guids_seen:
                         errors.append(f"Duplicate GlobalId '{gid}' on #{eid} and #{guids_seen[gid]}")
                     guids_seen[gid] = eid
+
+            if require_3d_representation and etype in cls.PHYSICAL_ELEMENT_TYPES:
+                args = cls._split_top_args(eargs)
+                if len(args) >= 7:
+                    if args[5] == "$" or not args[5].startswith("#"):
+                        missing_placement.append(f"#{eid}({etype})")
+                    if args[6] == "$" or not args[6].startswith("#"):
+                        missing_repr.append(f"#{eid}({etype})")
+
+        if missing_placement:
+            errors.append(
+                f"{len(missing_placement)} physical IfcElement(s) missing ObjectPlacement ($): {missing_placement[:5]}"
+            )
+        if missing_repr:
+            errors.append(
+                f"{len(missing_repr)} physical IfcElement(s) missing 3D Representation ($): {missing_repr[:5]} — attach IfcProductDefinitionShape / IfcExtrudedAreaSolid!"
+            )
 
         # Check dangling #ID references (ignoring quoted strings)
         dangling: List[str] = []
@@ -666,6 +732,388 @@ class IFC4PureValidator:
             "schema": schema,
             "entity_count": len(entities),
             "unique_guids": len(guids_seen),
+            "missing_placement_count": len(missing_placement),
+            "missing_representation_count": len(missing_repr),
             "type_counts": type_counts,
             "errors": errors,
         }
+
+
+class IFC4SolidModelHelper:
+    """Clean-room `ifcopenshell` IFC4 millimetre 3D SweptSolid, Placement & Pset Builder.
+
+    Eliminates common IFC4 authoring bugs:
+    - Uses explicit `IfcLocalPlacement` + `IfcAxis2Placement3D` in project units (mm),
+      avoiding the `ifcopenshell.api` `edit_object_placement(is_si=True)` metre/mm mismatch!
+    - Always creates 2D `IfcCartesianPoint((x, y))` profiles (`IfcRectangleProfileDef` or
+      `IfcCircleProfileDef`) and extrudes them via `IfcExtrudedAreaSolid` into valid `'Body'`
+      `SweptSolid` `IfcProductDefinitionShape` representations.
+    - Supports `express_rules=True` schema validation when `ifcopenshell.validate` is present.
+    """
+
+    def __init__(self, project_name: str = "EngineeringProject", storey_name: str = "Level 1", space_name: Optional[str] = "MainSpace"):
+        import ifcopenshell
+        import ifcopenshell.guid
+
+        self._ifcopenshell = ifcopenshell
+        self.model = ifcopenshell.file(schema="IFC4")
+        m = self.model
+
+        # Units: MILLIMETRE for length, SQUARE_METRE, CUBIC_METRE, RADIAN
+        u_len = m.create_entity("IfcSIUnit", UnitType="LENGTHUNIT", Prefix="MILLI", Name="METRE")
+        u_area = m.create_entity("IfcSIUnit", UnitType="AREAUNIT", Name="SQUARE_METRE")
+        u_vol = m.create_entity("IfcSIUnit", UnitType="VOLUMEUNIT", Name="CUBIC_METRE")
+        u_ang = m.create_entity("IfcSIUnit", UnitType="PLANEANGLEUNIT", Name="RADIAN")
+        unit_assign = m.create_entity("IfcUnitAssignment", Units=[u_len, u_area, u_vol, u_ang])
+
+        origin_3d = m.create_entity("IfcCartesianPoint", Coordinates=(0.0, 0.0, 0.0))
+        dir_z = m.create_entity("IfcDirection", DirectionRatios=(0.0, 0.0, 1.0))
+        dir_x = m.create_entity("IfcDirection", DirectionRatios=(1.0, 0.0, 0.0))
+        self.origin_2d = m.create_entity("IfcCartesianPoint", Coordinates=(0.0, 0.0))
+        self.dir_2d_x = m.create_entity("IfcDirection", DirectionRatios=(1.0, 0.0))
+        self.axis2d_origin = m.create_entity("IfcAxis2Placement2D", Location=self.origin_2d, RefDirection=self.dir_2d_x)
+        self.world_wcs = m.create_entity("IfcAxis2Placement3D", Location=origin_3d, Axis=dir_z, RefDirection=dir_x)
+        self.dir_ext_z = dir_z
+
+        self.ctx_model = m.create_entity(
+            "IfcGeometricRepresentationContext",
+            ContextIdentifier="Model",
+            ContextType="Model",
+            CoordinateSpaceDimension=3,
+            Precision=1e-5,
+            WorldCoordinateSystem=self.world_wcs,
+        )
+        self.ctx_body = m.create_entity(
+            "IfcGeometricRepresentationSubContext",
+            ContextIdentifier="Body",
+            ContextType="Model",
+            ParentContext=self.ctx_model,
+            TargetView="MODEL_VIEW",
+        )
+
+        self.project = m.create_entity(
+            "IfcProject",
+            GlobalId=ifcopenshell.guid.new(),
+            Name=project_name,
+            RepresentationContexts=[self.ctx_model],
+            UnitsInContext=unit_assign,
+        )
+        self.world_placement = m.create_entity("IfcLocalPlacement", RelativePlacement=self.world_wcs)
+        self.site = m.create_entity("IfcSite", GlobalId=ifcopenshell.guid.new(), Name="Site", ObjectPlacement=self.world_placement, CompositionType="ELEMENT")
+        self.building = m.create_entity("IfcBuilding", GlobalId=ifcopenshell.guid.new(), Name="Building", ObjectPlacement=self.make_placement((0.0, 0.0, 0.0), rel_to=self.world_placement), CompositionType="ELEMENT")
+        self.storey = m.create_entity("IfcBuildingStorey", GlobalId=ifcopenshell.guid.new(), Name=storey_name, ObjectPlacement=self.make_placement((0.0, 0.0, 0.0), rel_to=self.building.ObjectPlacement), CompositionType="ELEMENT", Elevation=0.0)
+        self.space = None
+        self._elements: List[Any] = []
+
+        self._agg(self.project, [self.site])
+        self._agg(self.site, [self.building])
+        self._agg(self.building, [self.storey])
+        if space_name:
+            self.space = m.create_entity(
+                "IfcSpace",
+                GlobalId=ifcopenshell.guid.new(),
+                Name=space_name,
+                ObjectPlacement=self.make_placement((0.0, 0.0, 0.0), rel_to=self.storey.ObjectPlacement),
+                CompositionType="ELEMENT",
+            )
+            self._agg(self.storey, [self.space])
+
+    def _new_guid(self) -> str:
+        return self._ifcopenshell.guid.new()
+
+    def _agg(self, relating: Any, related_list: List[Any]) -> Any:
+        return self.model.create_entity(
+            "IfcRelAggregates",
+            GlobalId=self._new_guid(),
+            RelatingObject=relating,
+            RelatedObjects=related_list,
+        )
+
+    def make_placement(
+        self,
+        loc_mm: Vec3,
+        axis_z: Vec3 = (0.0, 0.0, 1.0),
+        ref_x: Vec3 = (1.0, 0.0, 0.0),
+        rel_to: Any = None,
+    ) -> Any:
+        m = self.model
+        pt = m.create_entity("IfcCartesianPoint", Coordinates=(float(loc_mm[0]), float(loc_mm[1]), float(loc_mm[2])))
+        az = m.create_entity("IfcDirection", DirectionRatios=(float(axis_z[0]), float(axis_z[1]), float(axis_z[2])))
+        rx = m.create_entity("IfcDirection", DirectionRatios=(float(ref_x[0]), float(ref_x[1]), float(ref_x[2])))
+        a3d = m.create_entity("IfcAxis2Placement3D", Location=pt, Axis=az, RefDirection=rx)
+        parent = rel_to if rel_to is not None else (self.space.ObjectPlacement if self.space else self.storey.ObjectPlacement)
+        return m.create_entity("IfcLocalPlacement", PlacementRelTo=parent, RelativePlacement=a3d)
+
+    def _make_swept_shape(self, profile: Any, depth_mm: float) -> Any:
+        m = self.model
+        solid = m.create_entity(
+            "IfcExtrudedAreaSolid",
+            SweptArea=profile,
+            Position=self.world_wcs,
+            ExtrudedDirection=self.dir_ext_z,
+            Depth=float(max(1e-3, depth_mm)),
+        )
+        rep = m.create_entity(
+            "IfcShapeRepresentation",
+            ContextOfItems=self.ctx_body,
+            RepresentationIdentifier="Body",
+            RepresentationType="SweptSolid",
+            Items=[solid],
+        )
+        return m.create_entity("IfcProductDefinitionShape", Representations=[rep])
+
+    def add_box_element(
+        self,
+        ifc_class: str,
+        name: str,
+        center_xy_mm: Tuple[float, float],
+        z_base_mm: float,
+        size_xyz_mm: Vec3,
+        yaw_deg: float = 0.0,
+        predefined_type: Optional[str] = None,
+        object_type: Optional[str] = None,
+    ) -> Any:
+        m = self.model
+        rad = math.radians(yaw_deg)
+        ref_x = (math.cos(rad), math.sin(rad), 0.0)
+        placement = self.make_placement((center_xy_mm[0], center_xy_mm[1], z_base_mm), axis_z=(0.0, 0.0, 1.0), ref_x=ref_x)
+        prof = m.create_entity(
+            "IfcRectangleProfileDef",
+            ProfileType="AREA",
+            Position=self.axis2d_origin,
+            XDim=float(size_xyz_mm[0]),
+            YDim=float(size_xyz_mm[1]),
+        )
+        shape = self._make_swept_shape(prof, float(size_xyz_mm[2]))
+        kwargs: Dict[str, Any] = {
+            "GlobalId": self._new_guid(),
+            "Name": name,
+            "ObjectPlacement": placement,
+            "Representation": shape,
+        }
+        if object_type is not None:
+            kwargs["ObjectType"] = object_type
+        if predefined_type is not None:
+            kwargs["PredefinedType"] = predefined_type
+        elem = m.create_entity(ifc_class, **kwargs)
+        self._elements.append(elem)
+        return elem
+
+    def add_segment_element(
+        self,
+        ifc_class: str,
+        name: str,
+        p0_mm: Vec3,
+        p1_mm: Vec3,
+        profile_kind: str = "rect",
+        width_mm: float = 100.0,
+        height_mm: float = 100.0,
+        diameter_mm: float = 100.0,
+        predefined_type: Optional[str] = None,
+        object_type: Optional[str] = None,
+    ) -> Any:
+        m = self.model
+        dv = _sub(p1_mm, p0_mm)
+        length = _norm(dv)
+        if length < 1e-6:
+            raise ValueError(f"Zero-length segment {name}: {p0_mm} -> {p1_mm}")
+        axis_z = _scale(dv, 1.0 / length)
+        # Orthonormal RefDirection perpendicular to axis_z (keep horizontal width along world XY when horizontal)
+        up = (0.0, 0.0, 1.0) if abs(axis_z[2]) < 0.99 else (1.0, 0.0, 0.0)
+        rx_raw = _cross(up, axis_z)
+        rx_n = _norm(rx_raw)
+        ref_x = _scale(rx_raw, 1.0 / rx_n)
+        placement = self.make_placement(p0_mm, axis_z=axis_z, ref_x=ref_x)
+        if profile_kind == "circle":
+            prof = m.create_entity(
+                "IfcCircleProfileDef",
+                ProfileType="AREA",
+                Position=self.axis2d_origin,
+                Radius=0.5 * float(diameter_mm),
+            )
+        else:
+            prof = m.create_entity(
+                "IfcRectangleProfileDef",
+                ProfileType="AREA",
+                Position=self.axis2d_origin,
+                XDim=float(width_mm),
+                YDim=float(height_mm),
+            )
+        shape = self._make_swept_shape(prof, length)
+        kwargs: Dict[str, Any] = {
+            "GlobalId": self._new_guid(),
+            "Name": name,
+            "ObjectPlacement": placement,
+            "Representation": shape,
+        }
+        if object_type is not None:
+            kwargs["ObjectType"] = object_type
+        if predefined_type is not None:
+            kwargs["PredefinedType"] = predefined_type
+        elem = m.create_entity(ifc_class, **kwargs)
+        self._elements.append(elem)
+        return elem
+
+    def attach_pset(self, element: Any, pset_name: str, props: Dict[str, Any]) -> Any:
+        m = self.model
+        p_items = []
+        for k, v in props.items():
+            if v is None:
+                continue
+            if isinstance(v, bool):
+                val = m.create_entity("IfcBoolean", v)
+            elif isinstance(v, int):
+                val = m.create_entity("IfcInteger", v)
+            elif isinstance(v, float):
+                val = m.create_entity("IfcReal", v)
+            else:
+                val = m.create_entity("IfcLabel", str(v))
+            p_items.append(m.create_entity("IfcPropertySingleValue", Name=str(k), NominalValue=val))
+        pset = m.create_entity("IfcPropertySet", GlobalId=self._new_guid(), Name=pset_name, HasProperties=p_items)
+        return m.create_entity(
+            "IfcRelDefinesByProperties",
+            GlobalId=self._new_guid(),
+            RelatedObjects=[element],
+            RelatingPropertyDefinition=pset,
+        )
+
+    def finalize_and_write(self, out_path: str) -> Dict[str, Any]:
+        container = self.space if self.space is not None else self.storey
+        if self._elements:
+            self.model.create_entity(
+                "IfcRelContainedInSpatialStructure",
+                GlobalId=self._new_guid(),
+                RelatingStructure=container,
+                RelatedElements=self._elements,
+            )
+        self.model.write(out_path)
+        return audit_ifc_file(out_path)
+
+
+def audit_ifc_file(ifc_path: str) -> Dict[str, Any]:
+    """Audits an `.ifc` file via both `IFC4PureValidator` and `ifcopenshell.validate(..., express_rules=True)`."""
+    with open(ifc_path, "r", encoding="utf-8", errors="ignore") as f:
+        txt = f.read()
+    res = IFC4PureValidator.validate_ifc_text(txt, require_3d_representation=True)
+    express_errors: List[str] = []
+    try:
+        import ifcopenshell
+        import ifcopenshell.validate
+
+        logger = ifcopenshell.validate.json_logger()
+        model = ifcopenshell.open(ifc_path)
+        ifcopenshell.validate.validate(model, logger, express_rules=True)
+        for st in getattr(logger, "statements", []):
+            lvl = str(st.get("level", "")).lower()
+            if lvl in ("error", "critical"):
+                express_errors.append(str(st.get("message", st))[:220])
+    except ImportError:
+        pass
+    except Exception as exc:
+        express_errors.append(f"ifcopenshell.validate error: {exc}")
+
+    if express_errors:
+        res["valid"] = False
+        res["errors"].extend(express_errors[:8])
+    res["express_error_count"] = len(express_errors)
+    return res
+
+
+def crop_png_region(
+    src_path: str,
+    dst_path: str,
+    x0_frac: float,
+    y0_frac: float,
+    x1_frac: float,
+    y1_frac: float,
+) -> Dict[str, Any]:
+    """Pure-stdlib (`struct` + `zlib`) PNG cropper for containers without Pillow/OpenCV.
+
+    Supports non-interlaced 8-bit Grayscale (0), RGB (2), and RGBA (6) PNGs across
+    all 5 PNG scanline filters (None, Sub, Up, Average, Paeth) and writes a clean,
+    CRC-verified PNG to `dst_path` ready for `view_image`.
+    """
+    with open(src_path, "rb") as f:
+        raw = f.read()
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"{src_path} is not a valid PNG file")
+
+    pos = 8
+    width = height = bit_depth = color_type = interlace = 0
+    idat_chunks: List[bytes] = []
+    while pos + 8 <= len(raw):
+        length, ctype = struct.unpack(">I4s", raw[pos : pos + 8])
+        cdata = raw[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", cdata)
+        elif ctype == b"IDAT":
+            idat_chunks.append(cdata)
+        elif ctype == b"IEND":
+            break
+
+    bpp_map = {0: 1, 2: 3, 4: 2, 6: 4}
+    if bit_depth != 8 or interlace != 0 or color_type not in bpp_map:
+        raise ValueError(f"Unsupported PNG format: bit_depth={bit_depth}, color_type={color_type}, interlace={interlace}")
+
+    bpp = bpp_map[color_type]
+    stride = width * bpp
+    decomp = zlib.decompress(b"".join(idat_chunks))
+
+    rows: List[bytearray] = []
+    prev = bytearray(stride)
+    offset = 0
+    for _ in range(height):
+        ftype = decomp[offset]
+        offset += 1
+        scan = bytearray(decomp[offset : offset + stride])
+        offset += stride
+        recon = bytearray(stride)
+        if ftype == 0:
+            recon[:] = scan
+        elif ftype == 1:  # Sub
+            for i in range(stride):
+                left = recon[i - bpp] if i >= bpp else 0
+                recon[i] = (scan[i] + left) & 0xFF
+        elif ftype == 2:  # Up
+            for i in range(stride):
+                recon[i] = (scan[i] + prev[i]) & 0xFF
+        elif ftype == 3:  # Average
+            for i in range(stride):
+                left = recon[i - bpp] if i >= bpp else 0
+                recon[i] = (scan[i] + ((left + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:  # Paeth
+            for i in range(stride):
+                a = recon[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                recon[i] = (scan[i] + pr) & 0xFF
+        else:
+            raise ValueError(f"Unknown PNG filter {ftype}")
+        rows.append(recon)
+        prev = recon
+
+    x0 = max(0, min(width - 1, int(round(x0_frac * width))))
+    x1 = max(x0 + 1, min(width, int(round(x1_frac * width))))
+    y0 = max(0, min(height - 1, int(round(y0_frac * height))))
+    y1 = max(y0 + 1, min(height, int(round(y1_frac * height))))
+    cw, ch = x1 - x0, y1 - y0
+
+    out_scanlines = bytearray()
+    for r in range(y0, y1):
+        out_scanlines.append(0)  # Filter 0 (None)
+        out_scanlines.extend(rows[r][x0 * bpp : x1 * bpp])
+
+    def _chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    ihdr = struct.pack(">IIBBBBB", cw, ch, 8, color_type, 0, 0, 0)
+    comp = zlib.compress(bytes(out_scanlines), 6)
+    png_bytes = b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", comp) + _chunk(b"IEND", b"")
+    with open(dst_path, "wb") as out_f:
+        out_f.write(png_bytes)
+    return {"src_size": (width, height), "crop_box": (x0, y0, x1, y1), "dst_size": (cw, ch), "bytes": len(png_bytes)}
