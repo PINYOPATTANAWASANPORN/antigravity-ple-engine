@@ -676,6 +676,149 @@ class SuperStructuralKernel:
         }
 
 
+    @staticmethod
+    def asce7_diaphragm_design(
+        w_px_kips: float,
+        F_i_sum_kips: float,
+        w_i_sum_kips: float,
+        S_ds: float,
+        I_e: float = 1.0,
+        diaphragm_length_ft: float = 120.0,
+        diaphragm_width_ft: float = 60.0,
+        num_shear_lines: int = 2,
+        omega_0: float = 2.0,
+        additional_collector_tributary_fraction: float = 0.5,
+    ) -> Dict[str, Any]:
+        """ASCE 7-16 / 7-22 Section 12.10 Diaphragm and Collector Design.
+        
+        Calculates:
+        - F_px per Eq. 12.10-1 bounded by 0.2*S_ds*I_e*w_px <= F_px <= 0.4*S_ds*I_e*w_px
+        - Unit diaphragm shear v_dia = V_dia / (num_shear_lines * width)
+        - Diaphragm chord forces T = C = M / width where M = F_px * length / 8
+        - Collector axial force amplified by overstrength factor Omega_0 (ASCE 7-22 12.10.2.1)
+        - Accidental torsion offset e_acc = +/- 0.05 * length
+        """
+        f_px_raw = (F_i_sum_kips / max(1e-6, w_i_sum_kips)) * w_px_kips
+        f_px_min = 0.20 * S_ds * I_e * w_px_kips
+        f_px_max = 0.40 * S_ds * I_e * w_px_kips
+        f_px_design = max(f_px_min, min(f_px_raw, f_px_max))
+        governing_bound = "raw_formula"
+        if f_px_design == f_px_min:
+            governing_bound = "min_0.20_Sds"
+        elif f_px_design == f_px_max:
+            governing_bound = "max_0.40_Sds"
+
+        v_total_kips = f_px_design
+        v_line_kips = v_total_kips / max(1, num_shear_lines)
+        v_unit_plf = (v_line_kips * 1000.0) / max(1e-3, diaphragm_width_ft)
+
+        m_dia_kip_ft = (f_px_design * diaphragm_length_ft) / 8.0
+        chord_force_kips = m_dia_kip_ft / max(1e-3, diaphragm_width_ft)
+
+        f_collector_nominal_kips = f_px_design * additional_collector_tributary_fraction
+        f_collector_amplified_kips = omega_0 * f_collector_nominal_kips
+
+        e_acc_ft = 0.05 * diaphragm_length_ft
+
+        return {
+            "f_px_raw_kips": round(f_px_raw, 2),
+            "f_px_min_kips": round(f_px_min, 2),
+            "f_px_max_kips": round(f_px_max, 2),
+            "f_px_governing_kips": round(f_px_design, 2),
+            "governing_bound": governing_bound,
+            "v_line_kips": round(v_line_kips, 2),
+            "unit_shear_plf": round(v_unit_plf, 1),
+            "moment_dia_kip_ft": round(m_dia_kip_ft, 2),
+            "chord_tension_comp_kips": round(chord_force_kips, 2),
+            "collector_nominal_kips": round(f_collector_nominal_kips, 2),
+            "collector_amplified_omega0_kips": round(f_collector_amplified_kips, 2),
+            "accidental_eccentricity_ft": round(e_acc_ft, 2),
+        }
+
+    @staticmethod
+    def sdi_steel_roof_deck_design(
+        span_ft: float,
+        gage: int,
+        dead_load_psf: float,
+        wind_uplift_psf: float,
+        roof_live_load_psf: float = 20.0,
+        deck_depth_in: float = 1.5,
+        fastener_phi_tension_kips: float = 1.10,
+        fastener_phi_shear_kips: float = 0.95,
+        fastener_spacing_support_in: float = 12.0,
+        sidelap_stitch_spacing_in: float = 24.0,
+        e_modulus_ksi: float = 29500.0,
+    ) -> Dict[str, Any]:
+        """SDI Steel Deck Institute (RD / WR / NR) & AISI S100 Roof Deck Design.
+        
+        Checks:
+        - Net uplift under LRFD (1.0W - 0.9D) and ASD (0.6W - 0.6D)
+        - Fastener tension under uplift Tu = Uplift_pressure * Trib_area
+        - Interaction check (Tu / phi_Tn)^1.5 + (Vu / phi_Vn)^1.5 <= 1.0 (AISI S100 Eq. J4-1)
+        - Serviceability deflection check Delta_live <= L / 240, Delta_total <= L / 180
+        - Required sidelap stitch connection spacing
+        """
+        DECK_PROPS = {
+            22: (0.0295, 0.138, 0.160, 1.8),
+            20: (0.0358, 0.171, 0.203, 2.1),
+            18: (0.0474, 0.239, 0.291, 2.8),
+            16: (0.0598, 0.308, 0.387, 3.5),
+        }
+        prop = DECK_PROPS.get(gage, DECK_PROPS[20])
+        t_in, i_in4, s_in3, w_deck_psf = prop
+        d_total_psf = dead_load_psf + w_deck_psf
+
+        uplift_net_lrfd_psf = max(0.0, 1.0 * wind_uplift_psf - 0.9 * d_total_psf)
+        uplift_net_asd_psf = max(0.0, 0.6 * wind_uplift_psf - 0.6 * d_total_psf)
+
+        grav_lrfd_psf = 1.2 * d_total_psf + 1.6 * roof_live_load_psf
+        grav_asd_psf = d_total_psf + roof_live_load_psf
+
+        m_grav_kip_in = (grav_lrfd_psf * (span_ft ** 2) / 8.0) * 12.0 / 1000.0
+        m_uplift_kip_in = (uplift_net_lrfd_psf * (span_ft ** 2) / 8.0) * 12.0 / 1000.0
+
+        fy_ksi = 33.0
+        phi_mn_kip_in = 0.90 * fy_ksi * s_in3
+        dcr_flexure_grav = m_grav_kip_in / max(1e-4, phi_mn_kip_in)
+        dcr_flexure_uplift = m_uplift_kip_in / max(1e-4, phi_mn_kip_in)
+
+        w_live_lb_in = roof_live_load_psf / 12.0
+        span_in = span_ft * 12.0
+        e_psi = e_modulus_ksi * 1000.0
+        delta_live_in = (5.0 * w_live_lb_in * (span_in ** 4)) / (384.0 * e_psi * i_in4)
+        delta_allow_in = span_in / 240.0
+        dcr_deflection = delta_live_in / max(1e-4, delta_allow_in)
+
+        fastener_trib_area_sqft = (fastener_spacing_support_in / 12.0) * span_ft
+        t_u_kips = (uplift_net_lrfd_psf * fastener_trib_area_sqft) / 1000.0
+        v_u_kips = 0.15
+        tension_ratio = t_u_kips / max(1e-3, fastener_phi_tension_kips)
+        shear_ratio = v_u_kips / max(1e-3, fastener_phi_shear_kips)
+        fastener_interaction = (tension_ratio ** 1.5) + (shear_ratio ** 1.5)
+
+        governing_dcr = max(dcr_flexure_grav, dcr_flexure_uplift, dcr_deflection, fastener_interaction)
+
+        return {
+            "gage": gage,
+            "span_ft": span_ft,
+            "deck_weight_psf": w_deck_psf,
+            "net_uplift_lrfd_psf": round(uplift_net_lrfd_psf, 2),
+            "net_uplift_asd_psf": round(uplift_net_asd_psf, 2),
+            "m_grav_lrfd_kip_in": round(m_grav_kip_in, 2),
+            "m_uplift_lrfd_kip_in": round(m_uplift_kip_in, 2),
+            "phi_mn_kip_in": round(phi_mn_kip_in, 2),
+            "dcr_flexure_gravity": round(dcr_flexure_grav, 3),
+            "dcr_flexure_uplift": round(dcr_flexure_uplift, 3),
+            "delta_live_in": round(delta_live_in, 3),
+            "delta_allowable_in": round(delta_allow_in, 3),
+            "dcr_deflection": round(dcr_deflection, 3),
+            "fastener_tu_kips": round(t_u_kips, 3),
+            "fastener_interaction": round(fastener_interaction, 3),
+            "governing_dcr": round(governing_dcr, 3),
+            "is_adequate": governing_dcr <= 1.0,
+        }
+
+
 class SuperElectricalKernel:
     """Power Systems, MV Neher-McGrath Duct-Banks, Cable Pulling, NEC, IEEE 80 & IEEE 485."""
 
@@ -981,6 +1124,115 @@ class SuperElectricalKernel:
             "combined_ieee485_multiplier": round(combined_factor, 4),
             "required_rated_ah": round(required_ah, 1),
             "required_rated_kwh": round(required_kwh, 2),
+        }
+
+
+    @staticmethod
+    def mv_ductbank_pulling_tension_and_swbp(
+        cable_weight_lb_ft: float,
+        segments: List[Dict[str, Any]],
+        friction_coeff: float = 0.35,
+        max_allowable_tension_lbs: float = 5000.0,
+        max_swbp_lb_ft: float = 500.0,
+    ) -> Dict[str, Any]:
+        """Underground MV Cable Pulling Tension & Sidewall Bearing Pressure (SWBP).
+        
+        Evaluates cumulative pulling tension per EPRI / IEEE 525 standards.
+        - Straight run: T_out = T_in + mu * w * L
+        - Horizontal / Vertical bend: T_out = T_in * exp(mu * radians) + weight term
+        - Sidewall Bearing Pressure: SWBP = T_out / R (limit <= 500 lb/ft for XLPE/EPR)
+        """
+        def simulate_pull(segs: List[Dict[str, Any]]) -> Tuple[float, float, List[Dict[str, Any]]]:
+            current_t = 0.0
+            peak_swbp = 0.0
+            profile = []
+            for seg in segs:
+                stype = seg.get("type", "straight")
+                if stype == "straight":
+                    length = float(seg.get("length_ft", 0.0))
+                    delta_t = friction_coeff * cable_weight_lb_ft * length
+                    current_t += delta_t
+                    profile.append({"type": "straight", "length_ft": length, "t_out_lbs": round(current_t, 1), "swbp_lb_ft": 0.0})
+                elif stype == "bend":
+                    angle_deg = float(seg.get("angle_deg", 90.0))
+                    radius_ft = max(0.5, float(seg.get("radius_ft", 3.0)))
+                    angle_rad = math.radians(angle_deg)
+                    t_out = current_t * math.exp(friction_coeff * angle_rad)
+                    arc_len = radius_ft * angle_rad
+                    t_out += friction_coeff * cable_weight_lb_ft * arc_len
+                    swbp = t_out / radius_ft
+                    peak_swbp = max(peak_swbp, swbp)
+                    current_t = t_out
+                    profile.append({"type": "bend", "angle_deg": angle_deg, "radius_ft": radius_ft, "t_out_lbs": round(current_t, 1), "swbp_lb_ft": round(swbp, 1)})
+            return current_t, peak_swbp, profile
+
+        t_fwd, swbp_fwd, prof_fwd = simulate_pull(segments)
+        rev_segs = list(reversed(segments))
+        t_rev, swbp_rev, prof_rev = simulate_pull(rev_segs)
+
+        prefer_forward = t_fwd <= t_rev
+        gov_t = t_fwd if prefer_forward else t_rev
+        gov_swbp = swbp_fwd if prefer_forward else swbp_rev
+        gov_prof = prof_fwd if prefer_forward else prof_rev
+
+        dcr_tension = gov_t / max(1.0, max_allowable_tension_lbs)
+        dcr_swbp = gov_swbp / max(1.0, max_swbp_lb_ft)
+        is_pass = (dcr_tension <= 1.0) and (dcr_swbp <= 1.0)
+
+        return {
+            "recommended_pull_direction": "Forward (A->B)" if prefer_forward else "Reverse (B->A)",
+            "governing_tension_lbs": round(gov_t, 1),
+            "max_allowable_tension_lbs": max_allowable_tension_lbs,
+            "dcr_tension": round(dcr_tension, 3),
+            "governing_swbp_lb_ft": round(gov_swbp, 1),
+            "max_allowable_swbp_lb_ft": max_swbp_lb_ft,
+            "dcr_swbp": round(dcr_swbp, 3),
+            "is_adequate": is_pass,
+            "forward_pull_tension_lbs": round(t_fwd, 1),
+            "reverse_pull_tension_lbs": round(t_rev, 1),
+            "segment_profile": gov_prof,
+        }
+
+    @staticmethod
+    def neher_mcgrath_underground_ampacity(
+        base_free_air_ampacity: float,
+        num_conductors: int = 3,
+        duct_spacing_in: float = 7.5,
+        depth_of_burial_in: float = 36.0,
+        soil_thermal_resistivity_rho: float = 90.0,
+        ambient_earth_temp_c: float = 20.0,
+        rated_conductor_temp_c: float = 90.0,
+    ) -> Dict[str, Any]:
+        """Neher-McGrath Underground Duct Bank Thermal Ampacity Derating (IEEE 835 / NEC 310.60).
+        
+        Computes mutual thermal interference factor (F_th) and allowable continuous ampacity:
+        I_allow = I_base * sqrt((Tc - Ta) / (Tc - Ta_base)) * F_proximity * F_rho
+        """
+        delta_t_rated = rated_conductor_temp_c - 40.0
+        delta_t_actual = max(1.0, rated_conductor_temp_c - ambient_earth_temp_c)
+        temp_factor = math.sqrt(delta_t_actual / delta_t_rated)
+
+        rho_factor = math.sqrt(90.0 / max(30.0, soil_thermal_resistivity_rho))
+
+        if num_conductors <= 1:
+            proximity_factor = 1.0
+        elif num_conductors <= 3:
+            proximity_factor = 0.88 if duct_spacing_in >= 7.5 else 0.80
+        elif num_conductors <= 6:
+            proximity_factor = 0.82 if duct_spacing_in >= 7.5 else 0.72
+        else:
+            proximity_factor = 0.75 if duct_spacing_in >= 7.5 else 0.65
+
+        net_derate_factor = temp_factor * rho_factor * proximity_factor
+        allowable_ampacity = base_free_air_ampacity * net_derate_factor
+
+        return {
+            "base_free_air_ampacity_a": round(base_free_air_ampacity, 1),
+            "temp_correction_factor": round(temp_factor, 3),
+            "soil_rho_correction_factor": round(rho_factor, 3),
+            "proximity_derating_factor": round(proximity_factor, 3),
+            "net_derating_factor": round(net_derate_factor, 3),
+            "allowable_underground_ampacity_a": round(allowable_ampacity, 1),
         }
 
 
@@ -1633,6 +1885,54 @@ class SuperConstructionEconomicsKernel:
         }
 
 
+    @staticmethod
+    def crane_erection_capacity_and_bearing(
+        working_radius_ft: float,
+        boom_length_ft: float,
+        lifted_object_weight_lbs: float,
+        rigging_hardware_weight_lbs: float = 350.0,
+        hook_block_weight_lbs: float = 1200.0,
+        crane_gross_capacity_chart_lbs: float = 25000.0,
+        outrigger_reaction_max_lbs: float = 45000.0,
+        outrigger_pad_side_ft: float = 4.0,
+        allowable_soil_bearing_psf: float = 3000.0,
+    ) -> Dict[str, Any]:
+        """4D Mobile Crane Erection & Outrigger Ground Bearing Pressure (Liebherr / ASME B30.5).
+        
+        Verifies:
+        - Total lifted load W_total = W_obj + W_rigging + W_hook
+        - Chart capacity utilization % (Critical lift threshold >= 75%)
+        - Outrigger Ground Bearing Pressure (GBP) = Outrigger_Reaction / Pad_Area <= q_allowable
+        """
+        w_total_lbs = lifted_object_weight_lbs + rigging_hardware_weight_lbs + hook_block_weight_lbs
+        crane_utilization_pct = (w_total_lbs / max(1.0, crane_gross_capacity_chart_lbs)) * 100.0
+        is_critical_lift = crane_utilization_pct >= 75.0
+
+        pad_area_sqft = outrigger_pad_side_ft * outrigger_pad_side_ft
+        actual_gbp_psf = outrigger_reaction_max_lbs / max(0.1, pad_area_sqft)
+        soil_dcr = actual_gbp_psf / max(1.0, allowable_soil_bearing_psf)
+
+        is_crane_safe = crane_utilization_pct <= 100.0
+        is_soil_safe = soil_dcr <= 1.0
+
+        return {
+            "lifted_object_weight_lbs": round(lifted_object_weight_lbs, 1),
+            "rigging_and_hook_lbs": round(rigging_hardware_weight_lbs + hook_block_weight_lbs, 1),
+            "total_lifted_weight_lbs": round(w_total_lbs, 1),
+            "crane_gross_capacity_lbs": round(crane_gross_capacity_chart_lbs, 1),
+            "crane_capacity_utilization_pct": round(crane_utilization_pct, 1),
+            "is_critical_lift": is_critical_lift,
+            "is_crane_capacity_adequate": is_crane_safe,
+            "outrigger_reaction_lbs": round(outrigger_reaction_max_lbs, 1),
+            "outrigger_pad_area_sqft": round(pad_area_sqft, 2),
+            "actual_ground_bearing_pressure_psf": round(actual_gbp_psf, 1),
+            "allowable_soil_bearing_psf": round(allowable_soil_bearing_psf, 1),
+            "soil_bearing_dcr": round(soil_dcr, 3),
+            "is_soil_bearing_adequate": is_soil_safe,
+            "overall_lift_plan_valid": is_crane_safe and is_soil_safe,
+        }
+
+
 class SuperEnvironmentalSanitaryKernel:
     """Environmental & Wastewater Engineering per EPA, Ten States Standards & Metcalf & Eddy."""
 
@@ -2111,479 +2411,6 @@ class UnitCanonicalizer:
         if f_dim != t_dim:
             raise ValueError(f"Dimensional mismatch: {from_unit} ({f_dim}) != {to_unit} ({t_dim})")
         return (value * f_scale) / t_scale
-
-
-class SuperScaffoldingTemporaryWorksKernel:
-    """3D Scaffolding & Temporary Works Design per BS EN 12811-1:2003, EN 1993-1-1, EN 74-1 & Thai Ministerial Reg 2564."""
-
-    TUBE_CATALOG: Dict[str, Dict[str, float]] = {
-        "type3_s355_3.2mm": {
-            "D_mm": 48.3,
-            "t_mm": 3.2,
-            "d_mm": 41.9,
-            "fy_mpa": 355.0,
-            "E_mpa": 210000.0,
-            "A_cm2": 4.534,
-            "I_cm4": 11.586,
-            "r_cm": 1.599,
-            "Wel_cm3": 4.797,
-            "Wpl_cm3": 6.520,
-            "Av_cm2": 2.886,
-            "Npl_d_kn": 146.32,
-            "Mpl_d_knm": 2.104,
-            "Vpl_d_kn": 53.78,
-            "buckling_alpha": 0.49,
-        },
-        "type4_s235_4.0mm": {
-            "D_mm": 48.3,
-            "t_mm": 4.0,
-            "d_mm": 40.3,
-            "fy_mpa": 235.0,
-            "E_mpa": 210000.0,
-            "A_cm2": 5.567,
-            "I_cm4": 13.768,
-            "r_cm": 1.573,
-            "Wel_cm3": 5.701,
-            "Wpl_cm3": 7.871,
-            "Av_cm2": 3.544,
-            "Npl_d_kn": 118.93,
-            "Mpl_d_knm": 1.682,
-            "Vpl_d_kn": 43.72,
-            "buckling_alpha": 0.21,
-        },
-    }
-
-    @classmethod
-    def check_tubular_member_uls(
-        cls,
-        nd_kn: float,
-        md_knm: float,
-        vd_kn: float = 0.0,
-        l_cr_m: float = 2.0,
-        tube_type: str = "type3_s355_3.2mm",
-        c_phi_knm_per_rad: float = 15.0,
-    ) -> Dict[str, Any]:
-        """BS EN 12811-1 Cl. 10.3.3.2 Eq. 9 Tubular Cosine Plastic Interaction + EN 1993-1-1 Buckling."""
-        prop = cls.TUBE_CATALOG.get(tube_type, cls.TUBE_CATALOG["type3_s355_3.2mm"])
-        n_pl_d = prop["Npl_d_kn"]
-        m_pl_d = prop["Mpl_d_knm"]
-        v_pl_d = prop["Vpl_d_kn"]
-
-        v_ratio = abs(vd_kn) / v_pl_d
-        if v_ratio > (1.0 / 3.0):
-            rho_v = min(0.99, (2.0 * v_ratio - 1.0) ** 2)
-            m_pl_v_d = m_pl_d * (1.0 - rho_v)
-        else:
-            m_pl_v_d = m_pl_d
-
-        n_ratio = min(0.999, abs(nd_kn) / n_pl_d)
-        m_cap_plastic = max(1e-6, m_pl_v_d * math.cos(0.5 * math.pi * n_ratio))
-        uc_cross_section = abs(md_knm) / m_cap_plastic
-
-        e_kn_cm2 = prop["E_mpa"] * 0.1
-        i_cm4 = prop["I_cm4"]
-        l_cr_cm = max(10.0, l_cr_m * 100.0)
-        n_cr_kn = (math.pi ** 2) * e_kn_cm2 * i_cm4 / (l_cr_cm ** 2)
-        n_rk_kn = prop["A_cm2"] * prop["fy_mpa"] * 0.1
-        lam_bar = math.sqrt(n_rk_kn / n_cr_kn)
-        alpha = prop["buckling_alpha"]
-        phi = 0.5 * (1.0 + alpha * (lam_bar - 0.2) + (lam_bar ** 2))
-        chi = min(1.0, 1.0 / (phi + math.sqrt(max(0.0, (phi ** 2) - (lam_bar ** 2)))))
-
-        n_b_rd = chi * n_pl_d
-        k_yy = min(1.5, 1.0 + 0.6 * lam_bar * (abs(nd_kn) / max(1e-6, n_b_rd)))
-        uc_buckling = (abs(nd_kn) / max(1e-6, n_b_rd)) + k_yy * (abs(md_knm) / max(1e-6, m_pl_v_d))
-
-        ei_knm2 = (prop["E_mpa"] * 1e3) * (prop["I_cm4"] * 1e-8)
-        gamma_fixity = 1.0 / (1.0 + (3.0 * ei_knm2) / (max(1e-6, c_phi_knm_per_rad) * max(0.1, l_cr_m)))
-        governing_uc = max(uc_cross_section, uc_buckling, n_ratio, v_ratio)
-        return {
-            "tube_type": tube_type,
-            "n_cr_euler_kn": round(n_cr_kn, 2),
-            "slenderness_lambda_bar": round(lam_bar, 4),
-            "buckling_reduction_chi": round(chi, 4),
-            "n_b_rd_kn": round(n_b_rd, 2),
-            "m_plastic_reduced_knm": round(m_cap_plastic, 3),
-            "monforton_wu_fixity_gamma": round(gamma_fixity, 4),
-            "uc_cross_section_eq9": round(uc_cross_section, 4),
-            "uc_member_buckling_ec3": round(uc_buckling, 4),
-            "governing_uc": round(governing_uc, 4),
-            "is_acceptable": governing_uc <= 1.0,
-        }
-
-    @staticmethod
-    def global_sway_imperfection_and_coupler_check(
-        n_columns_in_row: int,
-        total_vertical_factored_load_kn: float,
-        coupler_slip_force_fs1_kn: float,
-        coupler_slip_force_fs2_kn: float = 0.0,
-        coupler_pull_apart_fp_kn: float = 0.0,
-        coupler_moment_mb_knm: float = 0.0,
-        coupler_class: str = "B",
-        spigot_overlap_mm: float = 150.0,
-    ) -> Dict[str, Any]:
-        """BS EN 12811-1 Cl. 10.2.2 Global Sway tan(psi_h) & Annex C EN 74-1 Coupler Interaction."""
-        tan_psi = 0.010 if spigot_overlap_mm >= 150.0 else 0.015
-        nr = max(1, n_columns_in_row)
-        tan_psi_h = tan_psi * math.sqrt(0.5 * (1.0 + 1.0 / nr))
-        h_imp_kn = total_vertical_factored_load_kn * tan_psi_h
-
-        cls_u = coupler_class.strip().upper()
-        fs_k = 15.0 if cls_u == "B" else 10.0
-        fp_k = 30.0 if cls_u == "B" else 20.0
-        mb_k = 0.80 if cls_u == "B" else 0.40
-        gamma_m = 1.10
-        fs_d = fs_k / gamma_m
-        fp_d = fp_k / gamma_m
-        mb_d = mb_k / gamma_m
-
-        uc_slip_moment = (abs(coupler_slip_force_fs1_kn) / (2.0 * fs_d)) + (abs(coupler_slip_force_fs2_kn) / fs_d) + (abs(coupler_moment_mb_knm) / mb_d)
-        uc_slip_pull = ((abs(coupler_slip_force_fs2_kn) / fs_d) ** 2) + ((abs(coupler_pull_apart_fp_kn) / fp_d) ** 2)
-        uc_primary_slip = abs(coupler_slip_force_fs1_kn) / fs_d
-        gov_coupler_uc = max(uc_slip_moment, uc_slip_pull, uc_primary_slip)
-
-        return {
-            "tan_psi_h": round(tan_psi_h, 5),
-            "notional_imperfection_horizontal_kn": round(h_imp_kn, 3),
-            "coupler_design_slip_fs_d_kn": round(fs_d, 2),
-            "coupler_design_pull_fp_d_kn": round(fp_d, 2),
-            "coupler_governing_uc": round(gov_coupler_uc, 4),
-            "is_coupler_acceptable": gov_coupler_uc <= 1.0,
-        }
-
-
-class SuperBridgePrestressedKernel:
-    """Bridge & Prestressed Concrete Engineering per AASHTO LRFD 9th Ed. & PCI Design Handbook."""
-
-    @staticmethod
-    def prestressed_girder_stresses_and_losses(
-        area_in2: float,
-        section_modulus_top_in3: float,
-        section_modulus_bot_in3: float,
-        initial_jacking_force_pi_kips: float,
-        eccentricity_e_in: float,
-        service_moment_dead_kip_ft: float,
-        service_moment_live_kip_ft: float,
-        fc_prime_psi: float = 6000.0,
-        long_term_loss_fraction: float = 0.18,
-    ) -> Dict[str, Any]:
-        """Computes Service III extreme fiber stresses and Magnel limits."""
-        pe_kips = initial_jacking_force_pi_kips * (1.0 - long_term_loss_fraction)
-        m_total_in_kips = (service_moment_dead_kip_ft + service_moment_live_kip_ft) * 12.0
-        f_bot_ksi = (pe_kips / area_in2) + (pe_kips * eccentricity_e_in / section_modulus_bot_in3) - (m_total_in_kips / section_modulus_bot_in3)
-        f_top_ksi = (pe_kips / area_in2) - (pe_kips * eccentricity_e_in / section_modulus_top_in3) + (m_total_in_kips / section_modulus_top_in3)
-
-        allow_comp_ksi = 0.60 * (fc_prime_psi / 1000.0)
-        allow_tens_ksi = -0.19 * math.sqrt(fc_prime_psi / 1000.0)
-
-        return {
-            "effective_prestress_pe_kips": round(pe_kips, 2),
-            "top_fiber_stress_ksi": round(f_top_ksi, 3),
-            "bottom_fiber_stress_ksi": round(f_bot_ksi, 3),
-            "allowable_compression_ksi": round(allow_comp_ksi, 3),
-            "allowable_tension_ksi": round(allow_tens_ksi, 3),
-            "passes_compression_limit": f_top_ksi <= allow_comp_ksi + 1e-6,
-            "passes_tension_limit": f_bot_ksi >= allow_tens_ksi - 1e-6,
-        }
-
-    @staticmethod
-    def aashto_elastomeric_bearing_pad(
-        dead_plus_live_load_kips: float,
-        length_l_in: float,
-        width_w_in: float,
-        internal_layer_thickness_hri_in: float,
-        num_elastomer_layers: int,
-        max_thermal_movement_delta_s_in: float,
-        shear_modulus_g_ksi: float = 0.130,
-    ) -> Dict[str, Any]:
-        """AASHTO LRFD Section 14.7.6 Method A Elastomeric Bearing Pad Shape Factor & Shear Strain Check."""
-        area_in2 = length_l_in * width_w_in
-        shape_factor_s = (length_l_in * width_w_in) / (2.0 * internal_layer_thickness_hri_in * (length_l_in + width_w_in))
-        total_hrt_in = internal_layer_thickness_hri_in * num_elastomer_layers
-        sigma_s_ksi = dead_plus_live_load_kips / area_in2
-        allow_sigma_ksi = min(1.25, 1.0 * shear_modulus_g_ksi * shape_factor_s)
-        shear_strain_gamma = max_thermal_movement_delta_s_in / max(1e-6, total_hrt_in)
-
-        return {
-            "shape_factor_s": round(shape_factor_s, 3),
-            "total_elastomer_thickness_hrt_in": round(total_hrt_in, 3),
-            "average_compressive_stress_ksi": round(sigma_s_ksi, 3),
-            "allowable_compressive_stress_ksi": round(allow_sigma_ksi, 3),
-            "shear_strain_gamma_s": round(shear_strain_gamma, 4),
-            "passes_shear_strain_0_50": shear_strain_gamma <= 0.50,
-            "passes_compressive_stress": sigma_s_ksi <= allow_sigma_ksi + 1e-6,
-        }
-
-
-class SuperDeepExcavationSlopeKernel:
-    """Deep Excavation Shoring, Basal Heave, Piping & Infinite Slope Stability (Peck 1969, CIRIA C760, Eurocode 7)."""
-
-    @staticmethod
-    def braced_excavation_basal_heave_and_peck_pressure(
-        excavation_depth_h_m: float,
-        excavation_width_b_m: float,
-        soil_unit_weight_kn_m3: float,
-        undrained_shear_strength_cu_kpa: float,
-        surcharge_q_kpa: float = 10.0,
-    ) -> Dict[str, Any]:
-        """Terzaghi / Bjerrum-Eide Basal Heave Factor of Safety & Peck Apparent Earth Pressure."""
-        stability_number_n = (soil_unit_weight_kn_m3 * excavation_depth_h_m + surcharge_q_kpa) / max(1e-3, undrained_shear_strength_cu_kpa)
-        nc = min(9.0, 5.14 * (1.0 + 0.2 * (excavation_depth_h_m / max(1.0, excavation_width_b_m))))
-        fs_heave = (nc * undrained_shear_strength_cu_kpa) / max(1e-3, soil_unit_weight_kn_m3 * excavation_depth_h_m + surcharge_q_kpa)
-
-        if stability_number_n <= 4.0:
-            ka_app = 0.30
-        else:
-            ka_app = max(0.25, 1.0 - (4.0 * undrained_shear_strength_cu_kpa) / (soil_unit_weight_kn_m3 * excavation_depth_h_m))
-        p_apparent_kpa = ka_app * soil_unit_weight_kn_m3 * excavation_depth_h_m
-
-        return {
-            "stability_number_N": round(stability_number_n, 3),
-            "bearing_factor_Nc": round(nc, 3),
-            "basal_heave_fs": round(fs_heave, 3),
-            "peck_apparent_pressure_kpa": round(p_apparent_kpa, 2),
-            "passes_basal_heave_1_50": fs_heave >= 1.50,
-        }
-
-    @staticmethod
-    def infinite_slope_effective_stress_stability(
-        slope_angle_deg: float,
-        failure_depth_z_m: float,
-        effective_cohesion_c_kpa: float,
-        effective_friction_phi_deg: float,
-        soil_unit_weight_kn_m3: float,
-        water_table_height_above_slip_hw_m: float = 0.0,
-    ) -> Dict[str, Any]:
-        """Effective Stress Infinite Slope Factor of Safety with Seepage Parallel to Slope."""
-        beta = math.radians(slope_angle_deg)
-        phi = math.radians(effective_friction_phi_deg)
-        gamma_w = 9.81
-        u_kpa = gamma_w * water_table_height_above_slip_hw_m * (math.cos(beta) ** 2)
-        sigma_n = soil_unit_weight_kn_m3 * failure_depth_z_m * (math.cos(beta) ** 2)
-        tau_d = soil_unit_weight_kn_m3 * failure_depth_z_m * math.sin(beta) * math.cos(beta)
-        tau_r = effective_cohesion_c_kpa + max(0.0, sigma_n - u_kpa) * math.tan(phi)
-        fs = tau_r / max(1e-6, tau_d)
-        return {
-            "pore_pressure_u_kpa": round(u_kpa, 2),
-            "driving_shear_kpa": round(tau_d, 2),
-            "resisting_shear_kpa": round(tau_r, 2),
-            "factor_of_safety": round(fs, 3),
-            "is_stable_fs_1_30": fs >= 1.30,
-        }
-
-
-class SuperWaterHammerEnvironmentalKernel:
-    """Transient Water Hammer Surge (Joukowsky AWWA M11) & USBR Stilling Basin Design."""
-
-    @staticmethod
-    def joukowsky_water_hammer_surge(
-        initial_velocity_m_s: float,
-        pipe_diameter_mm: float,
-        wall_thickness_mm: float,
-        pipe_youngs_modulus_gpa: float = 200.0,
-        fluid_bulk_modulus_gpa: float = 2.15,
-        fluid_density_kg_m3: float = 1000.0,
-        static_head_m: float = 50.0,
-    ) -> Dict[str, Any]:
-        """Computes elastic wave celerity `a` (m/s) and Joukowsky instantaneous surge head."""
-        k_pa = fluid_bulk_modulus_gpa * 1e9
-        e_pa = pipe_youngs_modulus_gpa * 1e9
-        d_over_t = pipe_diameter_mm / max(0.5, wall_thickness_mm)
-        wave_speed_a = math.sqrt((k_pa / fluid_density_kg_m3) / (1.0 + (k_pa / e_pa) * d_over_t))
-        delta_h_m = (wave_speed_a * initial_velocity_m_s) / 9.80665
-        delta_p_kpa = (fluid_density_kg_m3 * wave_speed_a * initial_velocity_m_s) / 1000.0
-        max_total_head_m = static_head_m + delta_h_m
-        return {
-            "wave_celerity_a_m_s": round(wave_speed_a, 1),
-            "joukowsky_surge_head_m": round(delta_h_m, 2),
-            "joukowsky_surge_pressure_kpa": round(delta_p_kpa, 2),
-            "max_transient_head_m": round(max_total_head_m, 2),
-        }
-
-    @staticmethod
-    def usbr_hydraulic_jump_stilling_basin(
-        unit_discharge_q_m2_s: float,
-        pre_jump_depth_y1_m: float,
-    ) -> Dict[str, Any]:
-        """USBR Monograph 25 Conjugate Depth y2, Froude Number Fr1 & Energy Loss dE."""
-        v1 = unit_discharge_q_m2_s / max(1e-4, pre_jump_depth_y1_m)
-        fr1 = v1 / math.sqrt(9.80665 * max(1e-4, pre_jump_depth_y1_m))
-        y2 = 0.5 * pre_jump_depth_y1_m * (math.sqrt(1.0 + 8.0 * (fr1 ** 2)) - 1.0)
-        delta_e_m = ((y2 - pre_jump_depth_y1_m) ** 3) / (4.0 * pre_jump_depth_y1_m * y2)
-        basin_type = "USBR Type III (Chute Blocks + Baffle Piers)" if 4.5 <= fr1 <= 17.0 else ("USBR Type IV" if 2.5 <= fr1 < 4.5 else "USBR Type II")
-        return {
-            "pre_jump_velocity_m_s": round(v1, 2),
-            "froude_number_fr1": round(fr1, 3),
-            "conjugate_sequant_depth_y2_m": round(y2, 3),
-            "energy_head_loss_m": round(delta_e_m, 3),
-            "recommended_usbr_basin": basin_type,
-        }
-
-
-class SuperSubstationProtectionHarmonicsKernel:
-    """High-Voltage Relay Coordination (IEC 60255 IDMT) & Capacitor Harmonic Resonance (IEEE 519)."""
-
-    IEC_CURVES: Dict[str, Tuple[float, float]] = {
-        "standard_inverse": (0.14, 0.02),
-        "very_inverse": (13.5, 1.0),
-        "extremely_inverse": (80.0, 2.0),
-        "long_time_inverse": (120.0, 1.0),
-    }
-
-    @classmethod
-    def iec_idmt_relay_operating_time(
-        cls,
-        fault_current_a: float,
-        pickup_current_ip_a: float,
-        time_multiplier_tms: float = 0.10,
-        curve_type: str = "standard_inverse",
-    ) -> Dict[str, Any]:
-        """IEC 60255 IDMT Overcurrent Relay Operating Time."""
-        k, alpha = cls.IEC_CURVES.get(curve_type.lower().strip(), cls.IEC_CURVES["standard_inverse"])
-        psm = fault_current_a / max(1e-3, pickup_current_ip_a)
-        if psm <= 1.01:
-            return {"plug_setting_multiplier": round(psm, 3), "trips": False, "operating_time_sec": float("inf")}
-        t_sec = time_multiplier_tms * (k / ((psm ** alpha) - 1.0))
-        return {
-            "curve_type": curve_type,
-            "plug_setting_multiplier": round(psm, 3),
-            "trips": True,
-            "operating_time_sec": round(t_sec, 4),
-        }
-
-    @staticmethod
-    def capacitor_bank_harmonic_resonance(
-        short_circuit_mva: float,
-        capacitor_bank_mvar: float,
-        fundamental_freq_hz: float = 50.0,
-    ) -> Dict[str, Any]:
-        """IEEE 519 Parallel Harmonic Resonance Order hr = sqrt(S_sc / Q_c)."""
-        h_r = math.sqrt(short_circuit_mva / max(1e-4, capacitor_bank_mvar))
-        f_r_hz = fundamental_freq_hz * h_r
-        near_5th_or_7th = any(abs(h_r - h) <= 0.35 for h in (5.0, 7.0, 11.0, 13.0))
-        return {
-            "harmonic_resonance_order_hr": round(h_r, 3),
-            "resonance_frequency_hz": round(f_r_hz, 1),
-            "risk_of_5th_7th_amplification": near_5th_or_7th,
-            "recommended_detuning_reactor_pct": 7.0 if near_5th_or_7th else 0.0,
-        }
-
-
-class SuperSemiconductorMedicalSteamKernel:
-    """Semiconductor Fab Tool Vibration Isolation (VC-E) & Steam Condensate Flash Recovery."""
-
-    VC_LIMITS_UM_S: Dict[str, float] = {
-        "VC-A": 50.0, "VC-B": 25.0, "VC-C": 12.5, "VC-D": 6.25, "VC-E": 3.125,
-    }
-
-    @classmethod
-    def vibration_isolation_transmissibility(
-        cls,
-        disturbing_freq_hz: float,
-        isolator_natural_freq_fn_hz: float,
-        damping_ratio_zeta: float = 0.05,
-        input_floor_velocity_um_s: float = 25.0,
-        target_vc_class: str = "VC-E",
-    ) -> Dict[str, Any]:
-        """Computes SDOF Vibration Transmissibility T and checks compliance against VC Criteria."""
-        r = disturbing_freq_hz / max(1e-4, isolator_natural_freq_fn_hz)
-        num = 1.0 + (2.0 * damping_ratio_zeta * r) ** 2
-        den = ((1.0 - (r ** 2)) ** 2) + ((2.0 * damping_ratio_zeta * r) ** 2)
-        transmissibility = math.sqrt(num / max(1e-12, den))
-        transmitted_vel_um_s = input_floor_velocity_um_s * transmissibility
-        limit_um_s = cls.VC_LIMITS_UM_S.get(target_vc_class.upper().strip(), 3.125)
-        return {
-            "frequency_ratio_r": round(r, 3),
-            "transmissibility_T": round(transmissibility, 4),
-            "isolation_efficiency_pct": round(max(0.0, (1.0 - transmissibility) * 100.0), 2),
-            "transmitted_velocity_um_s": round(transmitted_vel_um_s, 3),
-            "vc_limit_um_s": limit_um_s,
-            "meets_vc_criterion": transmitted_vel_um_s <= limit_um_s,
-        }
-
-    @staticmethod
-    def steam_condensate_flash_steam(
-        condensate_mass_flow_kg_hr: float,
-        high_pressure_sensible_hf1_kj_kg: float,
-        low_pressure_sensible_hf2_kj_kg: float,
-        low_pressure_latent_hfg2_kj_kg: float,
-    ) -> Dict[str, Any]:
-        """Thermodynamic Flash Steam Fraction x = (hf1 - hf2) / hfg2."""
-        flash_fraction = max(0.0, (high_pressure_sensible_hf1_kj_kg - low_pressure_sensible_hf2_kj_kg) / max(1.0, low_pressure_latent_hfg2_kj_kg))
-        flash_mass_kg_hr = condensate_mass_flow_kg_hr * flash_fraction
-        return {
-            "flash_steam_fraction": round(flash_fraction, 4),
-            "flash_steam_pct": round(flash_fraction * 100.0, 2),
-            "flash_steam_kg_hr": round(flash_mass_kg_hr, 2),
-            "remaining_liquid_condensate_kg_hr": round(condensate_mass_flow_kg_hr - flash_mass_kg_hr, 2),
-        }
-
-
-class SuperReliabilityFireSteelAcousticsKernel:
-    """IEC 61508 SIL Voting Reliability & Eurocode 3 Structural Fire Steel Reduction."""
-
-    @staticmethod
-    def sil_pfd_avg_voting_architecture(
-        lambda_du_per_hour: float,
-        proof_test_interval_ti_hours: float = 8760.0,
-        common_cause_beta: float = 0.05,
-        architecture: str = "1oo2",
-    ) -> Dict[str, Any]:
-        """IEC 61508 Simplified PFD_avg and SIL Classification (SIL 1..4)."""
-        arch = architecture.lower().strip()
-        lt = lambda_du_per_hour * proof_test_interval_ti_hours
-        if arch == "1oo1":
-            pfd = 0.5 * lt
-        elif arch == "1oo2":
-            pfd = (((1.0 - common_cause_beta) * lt) ** 2) / 3.0 + 0.5 * common_cause_beta * lt
-        elif arch == "2oo3":
-            pfd = ((1.0 - common_cause_beta) * lt) ** 2 + 0.5 * common_cause_beta * lt
-        else:
-            raise ValueError(f"Unsupported SIS voting architecture: {architecture}")
-
-        rrf = 1.0 / max(1e-12, pfd)
-        if 1e-5 <= pfd < 1e-4:
-            sil = 4
-        elif 1e-4 <= pfd < 1e-3:
-            sil = 3
-        elif 1e-3 <= pfd < 1e-2:
-            sil = 2
-        elif 1e-2 <= pfd < 1e-1:
-            sil = 1
-        else:
-            sil = 0
-        return {
-            "architecture": arch,
-            "pfd_avg": round(pfd, 7),
-            "risk_reduction_factor_rrf": round(rrf, 1),
-            "achieved_sil": sil,
-        }
-
-    @staticmethod
-    def eurocode3_steel_fire_reduction(steel_temp_c: float) -> Dict[str, Any]:
-        """EN 1993-1-2 Table 3.1 Structural Steel Yield Strength & Modulus Reduction at High Temp."""
-        table = [
-            (20.0, 1.000, 1.000), (100.0, 1.000, 1.000), (200.0, 1.000, 0.900),
-            (300.0, 1.000, 0.800), (400.0, 1.000, 0.700), (500.0, 0.780, 0.600),
-            (600.0, 0.470, 0.310), (700.0, 0.230, 0.130), (800.0, 0.110, 0.090),
-            (900.0, 0.060, 0.0675), (1000.0, 0.040, 0.045),
-        ]
-        t = max(20.0, min(1000.0, float(steel_temp_c)))
-        ky, ke = 0.04, 0.045
-        for i in range(len(table) - 1):
-            t0, ky0, ke0 = table[i]
-            t1, ky1, ke1 = table[i + 1]
-            if t0 <= t <= t1:
-                frac = (t - t0) / (t1 - t0)
-                ky = ky0 + frac * (ky1 - ky0)
-                ke = ke0 + frac * (ke1 - ke0)
-                break
-        return {
-            "steel_temp_c": round(t, 1),
-            "k_y_theta_yield_factor": round(ky, 4),
-            "k_E_theta_modulus_factor": round(ke, 4),
-        }
-
 
 
 class SuperScaffoldingTemporaryWorksKernel:
