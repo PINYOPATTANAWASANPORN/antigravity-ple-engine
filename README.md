@@ -1,141 +1,63 @@
-# Antigravity PLE Engine: Autonomous 14-Module Multi-Disciplinary Agent Harness for Physical-Engineering's Last Exam
+# Antigravity PLE Engine (`v2.0.0-champion`)
 
-**Competition:** [Google - Agent Harness on Physical-Engineering's Last Exam](https://www.kaggle.com/competitions/physical-engineerings-last-exam)  
-**Track:** 1st Place Target ($250,000 USD / 8,750,000 THB)  
-**Author / Team:** PINYOPATTANAWASANPORN (Antigravity Core Engineering)  
-**GitHub Repository:** [https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine](https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine)  
-**Release Tag:** [`v1.0.0-final`](https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine/releases/tag/v1.0.0-final)  
-**Commit SHA:** `eb12fee48810bbf4cfa40a45f9c4f1c1f1f51390`  
-**Direct Submission Zip Asset:** [antigravity-ple-engine-v1.0.zip](https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine/releases/download/v1.0.0-final/antigravity-ple-engine-v1.0.zip)  
-**Declared Model API:** `google-cloud/gemini-3.8-flash`  
+Open-source zero-trust physical-engineering agent harness for **Google Cloud AI Research — Physical-Engineering's Last Exam (PLE)**.
+
+Licensed under the **Apache License 2.0**.
 
 ---
 
-## 1. Executive Summary & Core Innovation
+## Architectural Highlights
 
-Autonomous agents evaluating physical and engineering benchmarks routinely fail on three bottlenecks:
-1. **Domain Hallucination & Code Non-Compliance:** Hallucinating building code equations, safety factors, and empirical hydraulic/structural coefficients.
-2. **Context Window Bloat & Turn Exhaustion:** Overflowing prompt token limits or spinning in uncontrolled multi-turn loops ($> 30\text{--}50$ turns) without converging to a deliverable.
-3. **Container Delivery Disconnect:** Producing output files with wrong names, paths, or archive structures that fail verifier contracts.
+`antigravity-ple-engine` pairs `google-cloud/gemini-3.8-flash` (configurable via `submission.yaml`) with deterministic pure-Python engineering solvers, 3D spatial routing, blind corpus-direct verification, and atomic deliverable rollback inside Stage 2 offline sandboxes (`debian:bookworm`, 2 vCPU, 4 GB RAM, `egress: none`, 6-hour wall-clock limit):
 
-**Antigravity PLE Engine** introduces a zero-hallucination, dual-phase cognitive architecture purpose-built for the Google Physical-Engineering's Last Exam (PLE Benchmark). It features:
-- **14 Universal Deterministic Engineering Modules** spanning 42 specialized engineering disciplines (Structural, Precast/Steel, Electrical, Geotechnical, Mechanical/HVAC, Plumbing/Sanitary, Transportation, Safety, Building Systems, Environmental, Industrial/Production, Construction Management, Financial Engineering, and 4D CPM Scheduling).
-- **Strict Budget-Capped Dual-Phase Workflow:** Phase 1 AST Planning ($\le 4$ turns) and Phase 2 Execution ($\le 16$ turns) with a hard cap $\le 20$ turns.
-- **76.4% Gemini 3.8 Flash Context Caching Efficiency:** Optimizing 1,196,585 tokens out of 1,566,673 into cached state, slashing evaluation latency.
-- **Fail-Safe Deliverable Contract:** Dynamic container path auto-detection, auto-remediation, and standard `submission.zip` packaging.
-
----
-
-## 2. System Architecture
-
-```
-+-------------------------------------------------------------------------------+
-|                       ANTIGRAVITY PLE ENGINE ARCHITECTURE                    |
-+-------------------------------------------------------------------------------+
-                                        |
-                 [Task Specification & Files in Harbor Container]
-                                        |
-                                        v
-     +--------------------------------------------------------------------+
-     |             PHASE 1: AST PLANNER & CONSTRAINT REGISTER             |
-     |  - Inspects task instructions & identifies target deliverable path |
-     |  - Maps domain requirements to 14 Deterministic Math Kernels       |
-     |  - Sets hard turn cap (Budget: <= 4 turns)                         |
-     +--------------------------------------------------------------------+
-                                        |
-                                        v
-     +--------------------------------------------------------------------+
-     |            PHASE 2: WORKER & DOMAIN KERNEL DISPATCHER              |
-     |  +--------------------------------------------------------------+  |
-     |  | 14 Deterministic Python Engineering Kernels (Zero-Drift):    |  |
-     |  |  M01: Structural Diaphragms     M08: Safety OSHA / Fire      |  |
-     |  |  M02: AISC 360 / PCI Precast    M09: Building HVAC / IESNA   |  |
-     |  |  M03: NEC Electrical Sizing     M10: Environmental Streeter  |  |
-     |  |  M04: Meyerhof Geotechnical     M11: Industrial / Queuing    |  |
-     |  |  M05: Hazen-Williams Sprinkler  M12: Construction EVM / Fleet|  |
-     |  |  M06: Hunter WSFU / Manning     M13: DCF / Engineering Econ  |  |
-     |  |  M07: AASHTO Transportation     M14: 4D CPM Topological Graph|  |
-     |  +--------------------------------------------------------------+  |
-     |  - Iterative verification & calculation table assembly           |
-     |  - Budget: <= 16 turns (Total workflow <= 20 turns)                |
-     +--------------------------------------------------------------------+
-                                        |
-                                        v
-     +--------------------------------------------------------------------+
-     |             PHASE 3: CONTRACT SEALER & AUTO-REMEDIATION            |
-     |  - Verifies exact target paths (checks-judge & paper_score)        |
-     |  - Extracts deliverables, builds submission.zip, verifies sha256    |
-     |  - Clean exit code 0 via Harbor WebSocket Bridge                   |
-     +--------------------------------------------------------------------+
-                                        |
-                                        v
-                    [Official Harbor Isolated Container Verifier]
-```
+1. **Container Toolkit Provisioner & Pre-Flight Corpus/Rule Scanner (`serve.py`):**
+   - Automatically provisions `/tmp/agy_ple/engineering_kernel.py` and `/tmp/agy_ple/spatial_ifc_engine.py` into the isolated task container without polluting `/app`.
+   - Scans PDFs, OpenXML workbooks (`workbook.xml.rels`-aware), DOCX specs, DXF drawings, and IFC4 models page-by-page under strict memory bounds to build `/tmp/agy_ple/CORPUS_INDEX.json` and `/tmp/agy_ple/CANDIDATE_RULES.json` before the first LLM turn.
+2. **Multi-Discipline Deterministic Engineering Kernel (`engineering_kernel.py` v3.0):**
+   - Pure-Python (`math` stdlib, zero external runtime bloat) solvers covering 14+ disciplines and Stage 2 domains:
+     - **Structural & Constructability:** ACI 318-19 (two-way punching with $\lambda_s$ size effect, flexure, Chapter 17 concrete anchor breakout), AISC 360-16 / 341-16 (LTB, Table J3.2 bolts, coped-beam block shear $U_{bs}=0.5/1.0$, fillet welds, prying action + combined tension-shear Eq. J3-3a, SMF Strong-Column/Weak-Beam $1.1 R_y F_y Z$), ASCE 7-16 ($F_{px}$ diaphragm bounds, $\Omega_0$ collectors, additive-only rigid diaphragm torsion, SDI roof deck wind uplift LRFD vs ASD), crane rigging sling tension.
+     - **Electrical MV/LV:** Neher-McGrath underground duct-bank ampacity with Kennelly image mutual heating, IEEE 1185 cable pulling tension & sidewall bearing pressure (SWBP), NEC 125% continuous + $75^\circ\text{C}$ terminal cap + 3%/5% combined voltage drop + NEC 110.26 working/dedicated space + SCCR, IEEE 1584 arc flash, IEEE 80 ground grid touch/step voltage, IEEE 485 UPS sizing.
+     - **Geotechnical, Civil & Water:** Driven/drilled pile $\alpha/\beta$ capacity & Converse-Labarre group efficiency, retaining wall overturning/sliding & middle-third kern ($e \le B/6$), primary + Mesri secondary consolidation ($C_\alpha$), undrained vs drained bearing capacity, emergency spillway weir & freeboard, EPA wastewater & AASHTO highway geometry.
+     - **Mechanical, Fire, Cleanroom & Healthcare:** Data-center PCW flushing velocity tiers & turbulent Reynolds verification, NIST Handbook 135 25-year cooling-tower LCCA with exact dissolved-solids blowdown ($B = \frac{E}{\text{CoC}-1} - D$) and VFD affinity laws, ASHRAE psychrometrics, pump $\text{NPSH}_a$, hydronic valve authority $N$, ASME B31.3 thermal expansion loops, NFPA 13 remote area + hose stream vs hydrant curve, ISO 14644 / ASHRAE 170 orifice room pressurization cascades, IBC school egress.
+   - **`OptimizationGuardband` (`Sizing` vs `Verification` Separation):** Applies domain $\epsilon$-margins when sizing catalog components for $O'$ cost/weight optimization while enforcing exact unbuffered code limits ($\epsilon = 0$) when auditing existing designs.
+3. **Implicit Sparse 3D Hanan-Grid MEP Router & IFC4 Validator (`spatial_ifc_engine.py` v2.0):**
+   - Exact $0.000\text{ mm}$ terminal port coordinate injection, Minkowski obstacle + insulation + clearance inflation, rotated Oriented Bounding Box (OBB) Liang-Barsky clipping for skewed `-offset` grids, equipment port-collar breakout, same-net Steiner T-branching, gravity pipe slope checking, and pure-Python STEP/IFC4 spatial hierarchy + GUID + reference auditing.
+4. **Blind Corpus-Direct EOR Verifier & 5-Tier Hierarchy of Authority (`serve.py`):**
+   - Eliminates confirmation bias by withholding the Planner's plan from the Verifier; enforces statutory code > signed EOR Addendum/RFI > IFC specs/drawings > submittals > unofficial emails.
+5. **Cache-Preserving Context Checkpoints & Persistent `PROJECT_STATE.json` (`serve.py`):**
+   - Batch checkpoint compaction preserves immutable prompt prefixes across 10–15 consecutive turns for high prompt-cache hit rates while re-anchoring `/tmp/agy_ple/PROJECT_STATE.json` provenance across 6-hour runs.
+6. **Atomic Deliverable Snapshots, Dual `<f>`/`<v>` Excel Audit & Cancel-Safe Sync (`serve.py`):**
+   - Snapshots deliverables under `/tmp/agy_ple/snapshots/best/` (capped within 150 MB `/tmp` quota) and automatically rolls back if a late fix round degrades or corrupts outputs; inspects OpenXML formulas `<f>` + cached values `<v>`, flags CSI Division 26 unresolved `[Option A] [Option B]` brackets, and exits instantaneously on evaluator `cancel`.
 
 ---
 
-## 3. The 14-Module Universal Master Kernel
+## Repository Layout
 
-Every formula is implemented with mathematical and code-exact standards from first principles:
-1. **Module 1 (Structural Engineering):** Wind diaphragm chord/collector force distribution, uplift anchor sizing, IBC/ASCE 7 load combinations.
-2. **Module 2 (Advanced Structural & Precast):** AISC 360-16 steel bolt shear/bearing, tensile rupture, PCI 8th Edition precast corbel shear-friction.
-3. **Module 3 (Electrical Engineering):** NEC 310 ampacity, 3-phase/1-phase voltage drop, conductor sizing, temperature derating.
-4. **Module 4 (Geotechnical Engineering):** Meyerhof bearing capacity ($N_c, N_q, N_\gamma$), shape/depth inclination factors, elastic foundation settlement.
-5. **Module 5 (Mechanical & Fire Protection):** NFPA 13 Hazen-Williams hydraulic head loss, equivalent pipe fitting lengths, pump TDH.
-6. **Module 6 (Plumbing & Sanitary):** Hunter curve WSFU-to-GPM flow, Manning equation open-channel gravity sewer flow.
-7. **Module 7 (Transportation Engineering):** AASHTO stopping sight distance (SSD), crest and sag vertical parabolic curve lengths ($K$-values).
-8. **Module 8 (Safety Engineering & Combustion):** OSHA TRIR/DART injury incidence metrics, Le Chatelier rule for flammable multi-gas mixtures.
-9. **Module 9 (Building Systems & Environmental Quality):** ASHRAE 62.1 multi-zone ventilation rates, IESNA zonal cavity lumen method for illuminance.
-10. **Module 10 (Environmental Engineering):** Streeter-Phelps oxygen sag curve, critical deficit ($D_c$), critical travel time ($t_c$).
-11. **Module 11 (Industrial & Production Engineering):** Economic Order Quantity (EOQ), Six Sigma Process Capability Indices ($C_p, C_{pk}$), Kendall $M/M/1$ queuing models.
-12. **Module 12 (Construction Management):** Earned Value Management (EVM metrics: $CV, SV, CPI, SPI, EAC, TCPI$), heavy earthwork fleet cycle productivity.
-13. **Module 13 (Engineering Economics & Finance):** Discounted Cash Flow (DCF), Net Present Value (NPV), Internal Rate of Return (IRR), Benefit-Cost Ratio (BCR).
-14. **Module 14 (4D CPM Scheduling & Constraint Register):** Kahn topological sort, forward/backward pass, Critical Path Method makespan, total float ($TF$), and free float ($FF$).
+| File | Purpose |
+|---|---|
+| `submission.yaml` | PLE model specification (`google-cloud/gemini-3.8-flash`), `uv` install & `serve.py` command |
+| `serve.py` | Pre-flight scanner, Planner -> Worker -> Blind Verifier loop, MCP client tools & snapshot rollback |
+| `taskbridge.py` | WebSocket evaluation protocol server, container `Session`, `Relay`, and `MCPClient` |
+| `engineering_kernel.py` | Pure-Python multi-discipline engineering solvers, `OptimizationGuardband` & `ZeroTrustVerificationKernel` |
+| `spatial_ifc_engine.py` | 3D Hanan-Grid A* MEP router, Rotated OBB clash/clearance engine & `IFC4PureValidator` |
+| `requirements.txt` | Pinned `openai` and `websockets` runtime dependencies |
+| `test_super_kernel.py` | Core 23-test baseline engineering regression suite |
+| `test_v2_champion.py` | Comprehensive v2.0 unit & integration suite (solvers, 3D MEP routing, IFC4, Blind Verifier & rollback) |
+| `artifacts/` | Recorded dev-set evaluation deliverables and `manifest.json` |
 
 ---
 
-## 4. Empirical Evaluation Results & Benchmark Metrics
+## Local Verification & Reproduction
 
-The harness was evaluated end-to-end against the official PLE Benchmark environment under Docker and Harbor runtime:
+Run the complete unit and integration test suite (zero external services or API keys required):
 
-- **Trial Task:** `wind-diaphragm-shear`
-- **Execution Time:** 1,736 seconds (Full end-to-end lifecycle)
-- **Token Efficiency (Prompt Caching):**
-  - Input Tokens: 1,566,673
-  - **Cached Tokens: 1,196,585 (76.4% Cache Hit)**
-  - Output Tokens: 53,136
-- **Deliverable Status:** `valid: 1.0` (100% compliant with deliverable contract)
-- **Official Verifier Output:**
-  ```json
-  {"exec_status": "ok", "valid": 1.0, "combined_score": 0.00030864197530864197}
-  ```
-- **Error & Exception Rate:** **0% (Zero exceptions, zero container crashes)**
-
----
-
-## 5. Verification & Submission Instructions
-
-### Local Reproduction Steps
 ```bash
-# 1. Clone repository
-git clone https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine.git
-cd antigravity-ple-engine
-
-# 2. Checkout certified release tag
-git checkout v1.0.0-final
-
-# 3. Validate harness readiness
-uv run python -m kit check .
-
-# 4. Run benchmark evaluation trial
-uv run python eval/run.py . --tasks wind-diaphragm-shear --trials 1
+python -m unittest discover -s . -p "test_*.py" -v
 ```
 
-### Submission Artifacts
-- **Repository:** `https://github.com/PINYOPATTANAWASANPORN/antigravity-ple-engine`
-- **Commit:** `eb12fee48810bbf4cfa40a45f9c4f1c1f1f51390`
-- **Tag:** `v1.0.0-final`
-- **Archive:** `antigravity-ple-engine-v1.0.zip` (SHA-256: `d3a216a022d5c8d68b6ed13a340fb99198beb13961add2594f0f5f2c38c68f95`)
+Validate with the official PLE competition kit:
 
----
-*Licensed under the Apache License 2.0. Built by PINYOPATTANAWASANPORN for the Google Physical-Engineering's Last Exam Competition.*
+```bash
+uv run python -m kit check /path/to/antigravity-ple-engine
+uv run python -m kit artifacts /path/to/antigravity-ple-engine
+```

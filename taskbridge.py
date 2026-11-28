@@ -52,8 +52,14 @@ import time
 from typing import Any
 import urllib.parse
 
-from websockets.asyncio.server import serve as _ws_serve
-from websockets.exceptions import ConnectionClosed
+try:
+  from websockets.asyncio.server import serve as _ws_serve
+  from websockets.exceptions import ConnectionClosed
+except ImportError:  # pragma: no cover - allows stdlib-only local unit tests
+  _ws_serve = None
+
+  class ConnectionClosed(Exception):  # type: ignore[no-redef]
+    pass
 
 # Limits the evaluator enforces (docs/protocol.md). It counts a message past one
 # of them as malformed, or closes the connection.
