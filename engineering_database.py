@@ -239,6 +239,27 @@ class UniversalEngineeringDatabase:
                 scope_description TEXT
             );
         """)
+        # 9. SDI Roof Deck Profiles
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS structural_sdi_roof_decks (
+                gage INTEGER PRIMARY KEY,
+                thickness_in REAL,
+                i_in4_per_ft REAL,
+                s_eff_in3_per_ft REAL,
+                weight_psf REAL
+            );
+        """)
+        # 10. Underground Ductbank Conduits (NEC Ch.9 Table 4)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS electrical_ductbank_conduits (
+                trade_size_in REAL PRIMARY KEY,
+                conduit_type TEXT,
+                od_in REAL,
+                id_in REAL,
+                total_area_in2 REAL,
+                fill_40_pct_area_in2 REAL
+            );
+        """)
         self.conn.commit()
 
     def _seed_default_catalogs(self) -> None:
@@ -403,9 +424,46 @@ class UniversalEngineeringDatabase:
             ("NFPA_13", "Fire Sprinklers", "NFPA", "NFPA 13", "2019", "Standard for the Installation of Sprinkler Systems"),
             ("USBR_DAMS", "Hydraulic Civil", "USBR", "Design of Small Dams", "3rd Ed", "Hydraulic Spillways and Energy Dissipation"),
         ]
+        # Seed AISC Structural Steel Shapes
+        steel_shapes = [
+            ("W14X90", "W", 14.0, 14.5, 0.440, 0.710, 26.5, 90.0, 999.0, 362.0, 143.0, 49.9, 157.0, 75.6, 6.14, 3.70),
+            ("W14X132", "W", 14.7, 14.7, 0.645, 1.030, 38.8, 132.0, 1530.0, 548.0, 209.0, 74.5, 234.0, 113.0, 6.28, 3.76),
+            ("W18X35", "W", 17.7, 6.00, 0.300, 0.425, 10.3, 35.0, 510.0, 15.3, 57.6, 5.12, 66.5, 8.06, 7.04, 1.22),
+            ("W24X68", "W", 23.7, 8.97, 0.415, 0.585, 20.1, 68.0, 1830.0, 70.4, 154.0, 15.7, 177.0, 24.5, 9.55, 1.87),
+            ("W24X76", "W", 23.9, 8.99, 0.440, 0.680, 22.4, 76.0, 2100.0, 82.5, 176.0, 18.4, 200.0, 28.6, 9.69, 1.92),
+            ("W12X26", "W", 12.2, 6.49, 0.230, 0.380, 7.65, 26.0, 204.0, 17.3, 33.4, 5.34, 37.2, 8.17, 5.17, 1.50),
+            ("W10X33", "W", 9.73, 7.96, 0.290, 0.435, 9.71, 33.0, 171.0, 36.6, 35.0, 9.20, 38.8, 14.0, 4.19, 1.94),
+            ("W8X24", "W", 7.93, 6.50, 0.245, 0.400, 7.08, 24.0, 82.7, 18.3, 20.9, 5.63, 23.2, 8.57, 3.42, 1.61),
+            ("HSS8X8X1/2", "HSS", 8.0, 8.0, 0.465, 0.465, 13.5, 47.4, 131.0, 131.0, 32.7, 32.7, 39.5, 39.5, 3.12, 3.12),
+            ("HSS6X6X3/8", "HSS", 6.0, 6.0, 0.349, 0.349, 7.58, 27.5, 40.7, 40.7, 13.6, 13.6, 16.3, 16.3, 2.32, 2.32),
+            ("L4X4X3/8", "L", 4.0, 4.0, 0.375, 0.375, 2.86, 9.80, 4.36, 4.36, 1.52, 1.52, 2.70, 2.70, 1.23, 1.23),
+        ]
         cur.executemany("""
-            INSERT OR REPLACE INTO design_codes_registry VALUES (?, ?, ?, ?, ?, ?)
-        """, codes)
+            INSERT OR REPLACE INTO structural_steel_shapes VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, steel_shapes)
+
+        # Seed SDI Roof Decks
+        sdi_decks = [
+            (22, 0.0295, 0.138, 0.160, 1.8),
+            (20, 0.0358, 0.171, 0.203, 2.1),
+            (18, 0.0474, 0.239, 0.291, 2.8),
+            (16, 0.0598, 0.308, 0.387, 3.5),
+        ]
+        cur.executemany("""
+            INSERT OR REPLACE INTO structural_sdi_roof_decks VALUES (?, ?, ?, ?, ?)
+        """, sdi_decks)
+
+        # Seed Ductbank Conduits
+        conduits = [
+            (2.0, "PVC_SCH40", 2.375, 2.047, 3.291, 1.316),
+            (3.0, "PVC_SCH40", 3.500, 3.042, 7.268, 2.907),
+            (4.0, "PVC_SCH40", 4.500, 3.998, 12.554, 5.022),
+            (5.0, "PVC_SCH40", 5.563, 5.016, 19.761, 7.904),
+            (6.0, "PVC_SCH40", 6.625, 6.031, 28.568, 11.427),
+        ]
+        cur.executemany("""
+            INSERT OR REPLACE INTO electrical_ductbank_conduits VALUES (?, ?, ?, ?, ?, ?)
+        """, conduits)
 
         self.conn.commit()
 
@@ -454,6 +512,24 @@ class UniversalEngineeringDatabase:
     def get_soil(self, soil_type: str) -> Optional[Dict[str, Any]]:
         cur = self.conn.cursor()
         cur.execute("SELECT * FROM geotechnical_soils WHERE soil_type = ?", (soil_type,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_steel_shape(self, designation: str) -> Optional[Dict[str, Any]]:
+        cur = self.conn.cursor()
+        cur.execute("SELECT * FROM structural_steel_shapes WHERE UPPER(designation) = UPPER(?)", (designation.strip(),))
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_sdi_deck(self, gage: int) -> Optional[Dict[str, Any]]:
+        cur = self.conn.cursor()
+        cur.execute("SELECT * FROM structural_sdi_roof_decks WHERE gage = ?", (gage,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_conduit(self, trade_size_in: float) -> Optional[Dict[str, Any]]:
+        cur = self.conn.cursor()
+        cur.execute("SELECT * FROM electrical_ductbank_conduits WHERE trade_size_in = ?", (trade_size_in,))
         row = cur.fetchone()
         return dict(row) if row else None
 
