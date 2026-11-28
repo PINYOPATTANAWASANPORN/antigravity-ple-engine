@@ -1283,24 +1283,37 @@ print(restored)
 DELIVERABLE_SYNC_PY = r"""
 import os, shutil
 
-# Only mirror ./output -> /app/output when ./output actually exists and is a distinct path!
-if os.path.isdir('output'):
-    src_root = os.path.abspath('output')
-    dst_root = '/app/output'
-    if src_root != os.path.abspath(dst_root):
-        os.makedirs(dst_root, exist_ok=True)
-        for r, _, fs in os.walk(src_root):
-            rel_dir = os.path.relpath(r, src_root)
-            target_dir = dst_root if rel_dir == '.' else os.path.join(dst_root, rel_dir)
-            os.makedirs(target_dir, exist_ok=True)
-            for f in fs:
-                sp = os.path.join(r, f)
-                dp = os.path.join(target_dir, f)
-                try:
-                    if not os.path.exists(dp) or os.path.getmtime(sp) > os.path.getmtime(dp) + 1e-6 or os.path.getsize(sp) != os.path.getsize(dp):
-                        shutil.copy2(sp, dp)
-                except Exception:
-                    pass
+# Resilient Multi-Path Deliverable Synchronization
+# Ensures deliverables exist across ./output, /app/output, and /filesystem/output
+possible_dirs = ['output', '/app/output', '/filesystem/output', '/workspace/output']
+existing_sources = [d for d in possible_dirs if os.path.isdir(d) and os.listdir(d)]
+
+if existing_sources:
+    src = 'output' if ('output' in existing_sources) else existing_sources[0]
+    src_root = os.path.abspath(src)
+    for dst_candidate in ['output', '/app/output', '/filesystem/output']:
+        dst_root = os.path.abspath(dst_candidate)
+        if src_root == dst_root:
+            continue
+        parent = os.path.dirname(dst_root)
+        if not os.path.exists(parent) and not dst_candidate.startswith('.'):
+            continue
+        try:
+            os.makedirs(dst_root, exist_ok=True)
+            for r, _, fs in os.walk(src_root):
+                rel_dir = os.path.relpath(r, src_root)
+                target_dir = dst_root if rel_dir == '.' else os.path.join(dst_root, rel_dir)
+                os.makedirs(target_dir, exist_ok=True)
+                for f in fs:
+                    sp = os.path.join(r, f)
+                    dp = os.path.join(target_dir, f)
+                    try:
+                        if not os.path.exists(dp) or os.path.getmtime(sp) > os.path.getmtime(dp) + 1e-6 or os.path.getsize(sp) != os.path.getsize(dp):
+                            shutil.copy2(sp, dp)
+                    except Exception:
+                        pass
+        except Exception:
+            pass
 """
 
 
