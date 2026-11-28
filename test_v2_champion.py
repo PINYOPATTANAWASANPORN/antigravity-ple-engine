@@ -752,6 +752,24 @@ class TestV2ServeHarnessAndKitCompliance(unittest.TestCase):
         self.assertTrue(crane_res["overall_lift_plan_valid"])
         self.assertFalse(crane_res["is_critical_lift"])
 
+    def test_engineering_database_catalogs(self):
+        from engineering_database import eng_db
+
+        w14 = eng_db.get_steel_shape("W14x90")
+        self.assertIsNotNone(w14)
+        self.assertEqual(w14["depth_in"], 14.0)
+        self.assertEqual(w14["area_in2"], 26.5)
+
+        deck = eng_db.get_sdi_deck(20)
+        self.assertIsNotNone(deck)
+        self.assertEqual(deck["thickness_in"], 0.0358)
+
+        cond = eng_db.get_conduit(4.0)
+        self.assertIsNotNone(cond)
+        self.assertEqual(cond["od_in"], 4.5)
+        self.assertEqual(cond["fill_40_pct_area_in2"], 5.022)
+
+
 
 
 if __name__ == "__main__":
