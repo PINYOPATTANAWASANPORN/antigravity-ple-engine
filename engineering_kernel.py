@@ -158,6 +158,95 @@ class SuperStructuralKernel:
             "cs_min": round(cs_min, 4)
         }
 
+    @staticmethod
+    def aisc_bolt_shear_bearing(
+        vu_kips: float,
+        bolt_dia_in: float,
+        num_bolts: int,
+        plate_thickness_in: float,
+        fu_ksi: float,
+        fnv_ksi: float = 54.0,
+        clear_distance_lc_in: float = 1.5,
+        num_shear_planes: int = 1,
+        threads_included: bool = True
+    ) -> Dict[str, Any]:
+        """AISC 360-16 Chapter J3: Bolt Shear and Bearing/Tearout Strength."""
+        phi = 0.75
+        ab = (math.pi / 4.0) * (bolt_dia_in ** 2)
+        fnv_eff = fnv_ksi * (0.80 if threads_included else 1.00)
+        
+        rn_shear = fnv_eff * ab * num_shear_planes * num_bolts
+        phi_rn_shear = phi * rn_shear
+        
+        rn_bearing = 2.4 * bolt_dia_in * plate_thickness_in * fu_ksi * num_bolts
+        rn_tearout = 1.2 * clear_distance_lc_in * plate_thickness_in * fu_ksi * num_bolts
+        rn_bearing_tearout = min(rn_bearing, rn_tearout)
+        phi_rn_bearing = phi * rn_bearing_tearout
+        
+        phi_rn_governing = min(phi_rn_shear, phi_rn_bearing)
+        dcr = vu_kips / phi_rn_governing if phi_rn_governing > 0 else float('inf')
+        governing_limit_state = "Bolt Shear Rupture" if phi_rn_shear <= phi_rn_bearing else "Bearing/Tearout"
+        
+        return {
+            "phi_rn_shear_kips": round(phi_rn_shear, 2),
+            "phi_rn_bearing_tearout_kips": round(phi_rn_bearing, 2),
+            "phi_rn_governing_kips": round(phi_rn_governing, 2),
+            "demand_vu_kips": round(vu_kips, 2),
+            "dcr": round(dcr, 3),
+            "governing_limit_state": governing_limit_state,
+            "is_adequate": dcr <= 1.0
+        }
+
+    @staticmethod
+    def aisc_block_shear(
+        ru_kips: float,
+        agv_in2: float,
+        anv_in2: float,
+        ant_in2: float,
+        fy_ksi: float = 50.0,
+        fu_ksi: float = 65.0,
+        ubs: float = 1.0
+    ) -> Dict[str, Any]:
+        """AISC 360-16 Section J4.3: Block Shear Rupture Strength."""
+        phi = 0.75
+        rn1 = 0.60 * fu_ksi * anv_in2 + ubs * fu_ksi * ant_in2
+        rn2 = 0.60 * fy_ksi * agv_in2 + ubs * fu_ksi * ant_in2
+        rn_nom = min(rn1, rn2)
+        phi_rn = phi * rn_nom
+        dcr = ru_kips / phi_rn if phi_rn > 0 else float('inf')
+        
+        return {
+            "rn_nominal_kips": round(rn_nom, 2),
+            "phi_rn_kips": round(phi_rn, 2),
+            "demand_ru_kips": round(ru_kips, 2),
+            "dcr": round(dcr, 3),
+            "is_adequate": dcr <= 1.0
+        }
+
+    @staticmethod
+    def aisc_fillet_weld(
+        ru_kips: float,
+        weld_size_sixteenths_in: float,
+        weld_length_in: float,
+        fexx_ksi: float = 70.0
+    ) -> Dict[str, Any]:
+        """AISC 360-16 Section J2.4: Fillet Weld Strength."""
+        phi = 0.75
+        w_in = weld_size_sixteenths_in / 16.0
+        effective_throat_in = 0.7071 * w_in
+        fnw_ksi = 0.60 * fexx_ksi
+        rn_nom = fnw_ksi * effective_throat_in * weld_length_in
+        phi_rn = phi * rn_nom
+        dcr = ru_kips / phi_rn if phi_rn > 0 else float('inf')
+        
+        return {
+            "effective_throat_in": round(effective_throat_in, 4),
+            "phi_rn_kips": round(phi_rn, 2),
+            "demand_ru_kips": round(ru_kips, 2),
+            "dcr": round(dcr, 3),
+            "is_adequate": dcr <= 1.0
+        }
+
 
 class SuperElectricalKernel:
     """Comprehensive Power Systems, Short-Circuit, Protection & Arc Flash according to IEEE & NEC."""
