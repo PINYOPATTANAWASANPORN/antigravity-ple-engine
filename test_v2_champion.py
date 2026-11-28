@@ -703,6 +703,56 @@ class TestV2ServeHarnessAndKitCompliance(unittest.TestCase):
                 )
                 self.assertFalse(is_secret, msg=f"Secret key pattern matched in {fname}")
 
+    def test_advanced_asce7_sdi_ductbank_crane_solvers(self):
+        from engineering_kernel import (
+            SuperStructuralKernel,
+            SuperElectricalKernel,
+            SuperConstructionEconomicsKernel,
+        )
+
+        # 1. ASCE 7-22 Diaphragm & Collector bounds check
+        d_res = SuperStructuralKernel.asce7_diaphragm_design(
+            w_px_kips=100.0, F_i_sum_kips=50.0, w_i_sum_kips=120.0, S_ds=1.0
+        )
+        self.assertEqual(d_res["governing_bound"], "max_0.40_Sds")
+        self.assertEqual(d_res["f_px_governing_kips"], 40.0)
+        self.assertEqual(d_res["collector_amplified_omega0_kips"], 40.0)
+
+        # 2. SDI Steel Roof Deck uplift & interaction check
+        sdi_res = SuperStructuralKernel.sdi_steel_roof_deck_design(
+            span_ft=6.0, gage=20, dead_load_psf=10.0, wind_uplift_psf=35.0
+        )
+        self.assertTrue(sdi_res["is_adequate"])
+        self.assertGreater(sdi_res["net_uplift_lrfd_psf"], 0.0)
+
+        # 3. MV Underground Cable Pulling tension & SWBP simulation
+        segs = [
+            {"type": "straight", "length_ft": 200.0},
+            {"type": "bend", "angle_deg": 90.0, "radius_ft": 3.0},
+            {"type": "straight", "length_ft": 150.0},
+        ]
+        mv_res = SuperElectricalKernel.mv_ductbank_pulling_tension_and_swbp(
+            cable_weight_lb_ft=2.5, segments=segs
+        )
+        self.assertTrue(mv_res["is_adequate"])
+        self.assertEqual(mv_res["recommended_pull_direction"], "Reverse (B->A)")
+
+        # 4. Neher-McGrath underground ampacity thermal derating
+        nm_res = SuperElectricalKernel.neher_mcgrath_underground_ampacity(
+            base_free_air_ampacity=400.0, num_conductors=3
+        )
+        self.assertGreater(nm_res["allowable_underground_ampacity_a"], 0.0)
+
+        # 5. Crane Erection capacity and ground bearing pressure check
+        crane_res = SuperConstructionEconomicsKernel.crane_erection_capacity_and_bearing(
+            working_radius_ft=45.0,
+            boom_length_ft=80.0,
+            lifted_object_weight_lbs=12000.0,
+        )
+        self.assertTrue(crane_res["overall_lift_plan_valid"])
+        self.assertFalse(crane_res["is_critical_lift"])
+
+
 
 if __name__ == "__main__":
     unittest.main()
