@@ -1,37 +1,28 @@
 {
   "format": 1,
   "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-  "created": "2026-11-26T16:32:17Z",
+  "created": "2026-11-28T08:56:31Z",
   "harness": {
     "name": "antigravity-ple-engine",
     "model_api": "google-cloud/gemini-3.8-flash",
-    "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
+    "tree": "13a36ac0fd69d578ce3c715438c041a0b2045e9423c7d6df7138f5fed942f694",
     "files": {
       ".gitignore": "100644 fda3ba9bfb473fac576abce66431240652b74131",
-      "README.md": "100644 9dc6428ddd9d2822d70477e4ff7c8bf466e150f8",
+      "README.md": "100644 c12c03b01009d5ce6b9d06ab38b6f68960bc1e9c",
+      "engineering_kernel.py": "100644 71b08267227f95b78a174e8159bc02507d34b0d9",
       "requirements.txt": "100644 13ba6dbe5a230d71da63dd42ee49e86f580056dc",
-      "serve.py": "100644 69e67df813fdc3771530c119f170ebeb88ad46b8",
-      "submission.yaml": "100644 29361003582345f888369ef56bb1e678547678a4",
-      "taskbridge.py": "100644 26cc3d6cf8dbcaed859731ce9a6881f4ca8bfe40"
+      "serve.py": "100644 cd72f7ef67ae8df3b8ec4ca9b8ec8a42d3a08842",
+      "spatial_ifc_engine.py": "100644 2361dc5daddd180bd329e9a0c2d5729a60cd09f1",
+      "submission.yaml": "100644 39dcca456c8e08c0b39084053a3ea1ac154bc63e",
+      "taskbridge.py": "100644 5e074f04ad247224db3df3cec3c4d4909515fffb",
+      "test_all_14.py": "100644 e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "test_super_kernel.py": "100644 16341b862c71a889a01d84941249e473e787d277",
+      "test_v2_champion.py": "100644 fc3a2eab4efc56282a6b0f6543400f88662c5571"
     },
-    "commit": "a8edaff5a2bcae81c1df5071db64911b18748756",
+    "commit": "1ff36bcff1bedf77745e1c0b83ccbafbcf263169",
     "dirty": false
   },
   "tasks": {
-    "cooling-water-flush-plan": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "antigravity-ple-engine-20261121-234410",
-      "trial": "cooling-water-flush-plan__jK7toY7",
-      "ended": "ok",
-      "reward": 0.027778,
-      "tree": "7af4b70e17c3e1afda248d07fc6e034fd17d6c0e242afe3867b3c99f83ef36a7",
-      "files": {
-        "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "4dfa9ae49d7eaa0aa1de666adb39843ff589e460"
-      },
-      "final_message": "29dbc8057af668752ad994789cc245a4e2ca49f8",
-      "deleted": [],
-      "skipped": []
-    },
     "data-hall-device-takeoff": {
       "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "antigravity-ple-engine-20261121-234410",
@@ -57,20 +48,6 @@
         "filesystem/field_eng__constructability_4d__blind/output/submission.zip": "844f06567ddb174b142d9b7fe85f238ed7a918ba"
       },
       "final_message": "b909d56c0c41e5dce93ebf9802ebe44b95e01446",
-      "deleted": [],
-      "skipped": []
-    },
-    "heat-rejection-life-cycle-cost": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "antigravity-ple-engine-20261121-234410",
-      "trial": "heat-rejection-life-cycle-cost__JDE3ULn",
-      "ended": "ok",
-      "reward": 0.028571,
-      "tree": "7af4b70e17c3e1afda248d07fc6e034fd17d6c0e242afe3867b3c99f83ef36a7",
-      "files": {
-        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "82f5c4a6cedc523f2cae646fc7b870a78a0e7cb3"
-      },
-      "final_message": "4f09e862d66fe73bef84a8bf397dbfd624396164",
       "deleted": [],
       "skipped": []
     },
@@ -118,20 +95,6 @@
         "filesystem/final_batch4__electrical_task12_conveyance_study__blind/output/submission.zip": "25abf3bdd8925630faa1c400f6bec7494b0f879c"
       },
       "final_message": "9a2fcde5be5b286e1ae1f29340dd3f3f8c58ab2d",
-      "deleted": [],
-      "skipped": []
-    },
-    "division-26-specifications": {
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
-      "run": "antigravity-ple-engine-20261125-173933",
-      "trial": "division-26-specifications__NkzFW7x",
-      "ended": "ok",
-      "reward": 0.0,
-      "tree": "85cb2a6bf96d0972c92b155ef2a4bd24b5f631b6abdf81e85b2bad4dedc2daff",
-      "files": {
-        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "7615b4c76059aef1a6a3ac1a5fb05eb10de65d12"
-      },
-      "final_message": "a8d135858c6d773f11df8ff324974963b89c3316",
       "deleted": [],
       "skipped": []
     },
@@ -264,12 +227,12 @@
       "skipped": []
     },
     "fire-test-validation-memo": {
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "run": "antigravity-ple-engine-veb10-fire-test",
       "trial": "fire-test-validation-memo__zGeygDt",
       "ended": "ok",
       "reward": 1.0,
       "tree": "18ed62959e398d499efbcf84aee76d33ffff68c6c85b15807ce62cadae85a731",
-      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
       "files": {
         "app/files/output/CFDME-2025-041_E119_validation_memo.docx": "0442b17f7e8a6a3fe40845876f3030372bef9e55",
         "app/files/solve_task.py": "5f444e52237d26950f5a3861aa021465a3bd468a",
@@ -473,6 +436,48 @@
         "foundation_feasibility_matrix.md": "df4477b77c660af72e37566ef43b21afdd16a126"
       },
       "final_message": "9502fb944ddb3515f9b9721e648774ded9f7e562",
+      "deleted": [],
+      "skipped": []
+    },
+    "cooling-water-flush-plan": {
+      "run": "batch_20261128_134200",
+      "trial": "cooling-water-flush-plan__fFZTEfc",
+      "ended": "ok",
+      "reward": 0.041667,
+      "tree": "13a36ac0fd69d578ce3c715438c041a0b2045e9423c7d6df7138f5fed942f694",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__mechanical_task5_pcw_flush_mop__blind/output/submission.zip": "98126c664baf1e399c98c55bce48684b5297d0c5"
+      },
+      "final_message": "06394b12977922ea6d368a97c2d9050c1b29b983",
+      "deleted": [],
+      "skipped": []
+    },
+    "division-26-specifications": {
+      "run": "batch_20261128_134200",
+      "trial": "division-26-specifications__EoHfuqS",
+      "ended": "ok",
+      "reward": 0.0,
+      "tree": "13a36ac0fd69d578ce3c715438c041a0b2045e9423c7d6df7138f5fed942f694",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__electrical_task8_electrical_specs__blind/output/submission.zip": "c69dc27bb84a49eea9f3a89be37119d7d7486897"
+      },
+      "final_message": "654bd82576e242a12f555011cfb691febe786465",
+      "deleted": [],
+      "skipped": []
+    },
+    "heat-rejection-life-cycle-cost": {
+      "run": "batch_20261128_134200",
+      "trial": "heat-rejection-life-cycle-cost__bEbfXxc",
+      "ended": "ok",
+      "reward": 0.085714,
+      "tree": "13a36ac0fd69d578ce3c715438c041a0b2045e9423c7d6df7138f5fed942f694",
+      "dev_set": "85ad6d96fbf76ee64d9fb6339b3bf342b07128a2ebadc0a10f008c95dac01a48",
+      "files": {
+        "filesystem/final_batch4__mechanical_task3_ct_heat_lcc__blind/output/submission.zip": "a7e9e2b5a72473ae9ee6970fb96b0edca4d20639"
+      },
+      "final_message": "9b9886555e56bcc4bead347a50ca10cd5ef77c11",
       "deleted": [],
       "skipped": []
     }
