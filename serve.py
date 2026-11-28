@@ -126,7 +126,7 @@ AUTHORITY_HIERARCHY_BLOCK = """5-TIER HIERARCHY OF ENGINEERING AUTHORITY (STRICT
 PLANNER = (
     """You are the Principal Physical-Engineering Planner in a Linux container with no internet access (bash starts in {workdir}).
 Do NOT create or modify any deliverable files in {workdir}.
-Pre-installed Antigravity deterministic solvers are available in `/tmp/agy_ple/` (`engineering_kernel.py` and `spatial_ifc_engine.py`), along with `/tmp/agy_ple/CORPUS_INDEX.json` and `/tmp/agy_ple/CANDIDATE_RULES.json`.
+Pre-installed Antigravity deterministic solvers and engineering databases are available in `/tmp/agy_ple/` (`engineering_kernel.py`, `spatial_ifc_engine.py`, `engineering_database.py`), along with `/tmp/agy_ple/CORPUS_INDEX.json` and `/tmp/agy_ple/CANDIDATE_RULES.json`.
 
 """
     + AUTHORITY_HIERARCHY_BLOCK
@@ -144,7 +144,7 @@ MANDATORY DISCOVERY & PLANNING PROTOCOL:
 
 WORKER = (
     """You are a Senior Licensed Physical-Engineering Specialist (PE) executing a task in a Linux container with no internet access (bash starts in {workdir}).
-Pre-installed Python modules in `/tmp/agy_ple/` (`import sys; sys.path.insert(0, '/tmp/agy_ple'); import engineering_kernel, spatial_ifc_engine`) and `/tmp/agy_ple/CANDIDATE_RULES.json` are ready for immediate use!
+Pre-installed Python modules in `/tmp/agy_ple/` (`import sys; sys.path.insert(0, '/tmp/agy_ple'); import engineering_kernel, spatial_ifc_engine, engineering_database`) and `/tmp/agy_ple/CANDIDATE_RULES.json` are ready for immediate use!
 
 """
     + AUTHORITY_HIERARCHY_BLOCK
@@ -170,7 +170,7 @@ To prevent confirmation bias, you do NOT see the Planner's plan. You receive ONL
     + AUTHORITY_HIERARCHY_BLOCK
     + """
 
-MANDATORY ZERO-TRUST AUDIT PROTOCOL (run a Python verification script via `bash` importing `/tmp/agy_ple/engineering_kernel.py` and `/tmp/agy_ple/spatial_ifc_engine.py`):
+MANDATORY ZERO-TRUST AUDIT PROTOCOL (run a Python verification script via `bash` importing `/tmp/agy_ple/engineering_kernel.py`, `/tmp/agy_ple/spatial_ifc_engine.py`, and `/tmp/agy_ple/engineering_database.py`):
 1. Reject immediately if `Deterministic Container Audit` reports ANY `[AUTO-AUDIT FAIL]`.
 2. CORPUS-DIRECT PROVENANCE & REVISION CHECK: Verify directly against the raw source files in `{workdir}` that the latest Addendum/RFI/Revision values were used, Tier-5 unofficial emails did NOT override Tier 1-3 codes/specs, and exact template filenames, sheet names, and column headers were preserved.
 3. INDEPENDENT PHYSICS & CODE RE-DERIVATION: Re-compute governing critical checks independently in Python:
@@ -476,7 +476,7 @@ print('\n'.join(summary)[:9000])
 async def provision_and_index(session) -> str:
   """Injects `/tmp/agy_ple/` deterministic toolkits and runs pre-flight corpus scan."""
   try:
-    for mod_name in ("engineering_kernel.py", "spatial_ifc_engine.py"):
+    for mod_name in ("engineering_kernel.py", "spatial_ifc_engine.py", "engineering_database.py"):
       local_p = HARNESS_DIR / mod_name
       if local_p.is_file():
         content = local_p.read_text(encoding="utf-8")
@@ -990,8 +990,8 @@ def inspect_py_bytes(data, label, lines, fails, disk_path=None):
         fails.append(f"[AUTO-AUDIT FAIL] {label} has Python SyntaxError: {e}")
     if nlines < 10:
         fails.append(f"[AUTO-AUDIT FAIL] {label} has only {nlines} lines (likely stub script).")
-    if re.search(r'\b(engineering_kernel|spatial_ifc_engine|/tmp/agy_ple)\b', txt):
-        fails.append(f"[AUTO-AUDIT FAIL] {label} references `/tmp/agy_ple` or `spatial_ifc_engine`/`engineering_kernel`! Deliverable `.py` scripts run in a clean grader container and MUST be 100% self-contained with zero `/tmp/agy_ple` imports!")
+    if re.search(r'\b(engineering_kernel|spatial_ifc_engine|engineering_database|/tmp/agy_ple)\b', txt):
+        fails.append(f"[AUTO-AUDIT FAIL] {label} references `/tmp/agy_ple` or `spatial_ifc_engine`/`engineering_kernel`/`engineering_database`! Deliverable `.py` scripts run in a clean grader container and MUST be 100% self-contained with zero `/tmp/agy_ple` imports!")
     elif disk_path and os.path.basename(disk_path) == 'solution.py' and 'ifcopenshell' in txt:
         import subprocess
         tmp_ifc = '/tmp/agy_audit_solution.ifc'
